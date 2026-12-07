@@ -14,9 +14,9 @@ constexpr unsigned slots=12;
 struct Slot { uint32_t code; uint16_t level; uint8_t quality,state,sockets,filled; uint16_t durability,maxDurability; uint8_t present,reserved; };
 struct Snapshot { uint32_t format; Slot equipment[slots]; };
 static_assert(sizeof(Snapshot)<=Network::MaxPayloadSize);
-const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect LAN (preview)","0.1.0","r3ni","Read-only consensual LAN equipment snapshots; O opens or shares.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
+const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect LAN (preview)","0.1.1","r3ni","Read-only consensual LAN equipment snapshots; O opens or shares.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
 const InventoryService* inv{};const ItemService* item{};const InputService* input{};const NetworkService* net{};const OverlayService* overlay{};const LifecycleService* life{};
-const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandle{};
+const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandles[3]{};
 SRWLOCK lock=SRWLOCK_INIT;
 Snapshot local{},remote{};Network::PeerHandle peer{};bool open{},shared{},received{},inGame{};
 constexpr uint16_t msgSnapshot=1,msgRequest=2;
@@ -82,12 +82,34 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
  if(!HasContext(c)||c->QueryService(&inv)!=ServiceQueryResult::Success||c->QueryService(&item)!=ServiceQueryResult::Success||c->QueryService(&input)!=ServiceQueryResult::Success||c->QueryService(&net)!=ServiceQueryResult::Success||c->QueryService(&overlay)!=ServiceQueryResult::Success||c->QueryService(&life)!=ServiceQueryResult::Success)return false;
  if(!inv||!item||!input||!net||!overlay||!life||!inv->getLocalPlayer||!inv->getEquippedItem||!item->getItemInfo||!input->registerAction||!net->registerChannel||!net->sendToHost||!net->sendToClient||!net->connectToHost||!overlay->registerFrameCallback||!overlay->drawFilledRectangle||!overlay->drawText||!life->registerGameplayEventListener)return false;
  owner=c;Network::ChannelRegistration n{};n.structSize=sizeof(n);n.localChannelId=1;n.compatibilityToken=0x495350310001ULL;n.hostMessage=host;n.clientMessage=client;n.connectionState=connected;
- if(net->registerChannel(c,&n,&channel)!=Network::Result::Success)return false;
- Lifecycle::GameplayEventListener l{};l.structSize=sizeof(l);l.callback=gameplay;if(life->registerGameplayEventListener(c,&l,&gameHandle)!=Lifecycle::Result::Success)return false;
- Overlay::CallbackRegistration r{};r.structSize=sizeof(r);r.phase=Overlay::Phase::AfterGameUi;r.callback=render;if(overlay->registerFrameCallback(c,&r,&frameHandle)!=Overlay::Result::Success)return false;
- Input::ActionRegistration k{};k.structSize=sizeof(k);k.logicalId="inspect";k.displayName="Inspect LAN";k.defaultPrimary={Input::Key::O,Input::Modifier::None};k.callback=key;
- return input->registerAction(c,&k,&action)==Input::Result::Success;
+ if(net->registerChannel(c,&n,&channel)!=Network::Result::Success){c->LogError("Inspect LAN: network channel registration failed");D2RLoaderUnloadPlugin();return false;}
+
+ const Lifecycle::GameplayEventKind events[] = {
+     Lifecycle::GameplayEventKind::GameJoined,
+     Lifecycle::GameplayEventKind::GameLeft,
+     Lifecycle::GameplayEventKind::LocalPlayerReady
+ };
+ for (unsigned i = 0; i < 3; ++i) {
+     Lifecycle::GameplayEventListener listener{};
+     listener.structSize = sizeof(listener);
+     listener.kind = events[i];
+     listener.callback = gameplay;
+     if (life->registerGameplayEventListener(c, &listener, &gameHandles[i]) != Lifecycle::Result::Success) {
+         c->LogError("Inspect LAN: gameplay listener registration failed");
+         D2RLoaderUnloadPlugin();
+         return false;
+     }
+ }
+ Overlay::CallbackRegistration r{};r.structSize=sizeof(r);r.phase=Overlay::Phase::AfterGameUi;r.callback=render;if(overlay->registerFrameCallback(c,&r,&frameHandle)!=Overlay::Result::Success){c->LogError("Inspect LAN: overlay registration failed");D2RLoaderUnloadPlugin();return false;}
+ Input::ActionRegistration k{};k.structSize=sizeof(k);k.logicalId="inspect";k.displayName="Inspect LAN";k.category="VanillaDeluxe";k.defaultPrimary={Input::Key::O,Input::Modifier::None};k.callback=key;
+ if (input->registerAction(c, &k, &action) != Input::Result::Success) {
+     c->LogError("Inspect LAN: O action registration failed");
+     D2RLoaderUnloadPlugin();
+     return false;
+ }
+ return true;
 }
 extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {AcquireSRWLockExclusive(&lock);open=false;shared=false;inGame=false;ReleaseSRWLockExclusive(&lock);
- if(owner){if(action&&input->unregisterAction)input->unregisterAction(owner,action);if(frameHandle&&overlay->unregisterFrameCallback)overlay->unregisterFrameCallback(owner,frameHandle);if(gameHandle&&life->unregisterGameplayEventListener)life->unregisterGameplayEventListener(owner,gameHandle);if(channel&&net->unregisterChannel)net->unregisterChannel(owner,channel);}owner=nullptr;
+ if(owner){if(action&&input->unregisterAction)input->unregisterAction(owner,action);if(frameHandle&&overlay->unregisterFrameCallback)overlay->unregisterFrameCallback(owner,frameHandle);for(auto &h:gameHandles){if(h&&life->unregisterGameplayEventListener)life->unregisterGameplayEventListener(owner,h);h={};}if(channel&&net->unregisterChannel)net->unregisterChannel(owner,channel);}action={};frameHandle={};channel={};peer={};owner=nullptr;
 }
+
