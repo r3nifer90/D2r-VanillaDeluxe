@@ -56,7 +56,8 @@ inline constexpr uint32_t ids[] = {
 };
 inline bool Eligible(uint32_t type,uint32_t id) noexcept {
  if(type!=1)return false;
- for(auto v:ids)if(v==id)return true;
- return false;
+ unsigned lo=0,hi=sizeof(ids)/sizeof(ids[0]);
+ while(lo<hi){unsigned m=lo+(hi-lo)/2;if(ids[m]<id)lo=m+1;else hi=m;}
+ return lo<sizeof(ids)/sizeof(ids[0])&&ids[lo]==id;
 }
 }

@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
+#include <cwchar>
 #include <D2RLPlugin/context.h>
 #include <D2RLPlugin/lifecycle_events.h>
 #include "../project/spell-source/elite_multishot.h"
@@ -8,38 +10,66 @@ namespace {
 using namespace D2RL;
 const PluginContext* ctx=nullptr;
 const LifecycleService* life=nullptr;
-Lifecycle::ListenerHandle listener=0,deathListener=0;
-volatile LONG count=0,other=0,deaths=0;
-constexpr PluginInfo info={PluginInfoSize,4,"r3ni-elite-multishot-probe","Elite Multishot Probe","1.0.0","r3ni","Read-only optional Spell Procs missile observation.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
-void log(const char* text) noexcept {if(ctx)ctx->LogInfo(text);}
-void state() noexcept {
+Lifecycle::ListenerHandle handles[4]={};
+constexpr PluginInfo info={PluginInfoSize,4,"r3ni-elite-multishot-probe","Elite Multishot Probe","1.1.0","r3ni","Buffered read-only Spell Procs observations.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
+struct Record{uint32_t type,cls;int32_t skill,missile,level;uint32_t enabled,primary,extras,reason;};
+SRWLOCK lock=SRWLOCK_INIT;
+Record records[600];unsigned used=0,ordinary=0,elite=0,deathCount=0;wchar_t path[1024]={};
+void log(const char* msg) noexcept {
+ if(!path[0])return;
+ HANDLE f=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+ if(f==INVALID_HANDLE_VALUE)return;DWORD n;WriteFile(f,msg,(DWORD)strlen(msg),&n,nullptr);WriteFile(f,"\r\n",2,&n,nullptr);CloseHandle(f);
+}
+void state(const char* label) noexcept {
  HMODULE h=GetModuleHandleW(L"R3niSpellProcs.dll");
  auto f=h?reinterpret_cast<uint32_t(__cdecl*)() noexcept>(GetProcAddress(h,"R3niSpellProcsCombatStateV1")):nullptr;
- char line[180];snprintf(line,sizeof(line),"ELITE_MS_STATUS module=%u export=%u state=0x%08x (low byte 2=active, 3=rejected)",h!=nullptr,f!=nullptr,f?f():0);
- log(line);
+ char line[200];snprintf(line,sizeof(line),"ELITE_MS_STATUS %s module=%u export=%u state=0x%08x",label,h!=nullptr,f!=nullptr,f?f():0);log(line);
 }
-void joined(const PluginContext*,const Lifecycle::GameplayEvent*,void*) noexcept {InterlockedExchange(&count,0);InterlockedExchange(&other,0);InterlockedExchange(&deaths,0);state();}
-void died(const PluginContext*,const Lifecycle::MonsterDeathEvent* e,void*) noexcept {
+void flush() noexcept {
+ AcquireSRWLockExclusive(&lock);
+ if(!used){ReleaseSRWLockExclusive(&lock);return;}
+ HANDLE f=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+ if(f!=INVALID_HANDLE_VALUE){
+  for(unsigned i=0;i<used;++i){auto&r=records[i];char line[240];int n=snprintf(line,sizeof(line),"ELITE_MS_CREATE type=%u class=%u eligible=%u skill=%d missile=%d level=%d triplet=%u primary=%u extras=%u reason=%u\r\n",r.type,r.cls,EliteMultishot::Eligible(r.type,r.cls),r.skill,r.missile,r.level,r.enabled,r.primary,r.extras,r.reason);DWORD wrote;if(n>0&&n<(int)sizeof(line))WriteFile(f,line,n,&wrote,nullptr);}
+  CloseHandle(f);used=0;
+ }
+ ReleaseSRWLockExclusive(&lock);
+}
+void game(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noexcept {
  if(!e)return;
- // SDK exposes identity independently of missile creation; confirms boss presence even if no missile hook fires.
- char line[180];snprintf(line,sizeof(line),"ELITE_MS_DEATH class=%u eligible=%u records=%ld",e->monster.classId,EliteMultishot::Eligible(1,e->monster.classId),InterlockedCompareExchange(&count,0,0));if(EliteMultishot::Eligible(1,e->monster.classId)||InterlockedIncrement(&deaths)<=60)log(line);
+ if(e->kind==Lifecycle::GameplayEventKind::GameLeft){flush();state("left");}
+ else if(e->kind==Lifecycle::GameplayEventKind::GameJoined){flush();AcquireSRWLockExclusive(&lock);elite=ordinary=deathCount=0;ReleaseSRWLockExclusive(&lock);state("joined");}
+ else state("ready");
+}
+void died(const PluginContext*,const Lifecycle::MonsterDeathEvent* e,void*) noexcept {
+ if(!e)return;bool ok=EliteMultishot::Eligible(1,e->monster.classId);if(!ok)return;
+ // Bounded boss deaths buffered like projectile records (type 100 is the marker).
+ if(!TryAcquireSRWLockExclusive(&lock))return;
+ if(deathCount++<20&&used<600)records[used++]={100,e->monster.classId,-1,-1,0,0,0,0,0};
+ ReleaseSRWLockExclusive(&lock);
 }
 }
-extern "C" __declspec(dllexport) void R3niEliteMultishotObserveV1(uint32_t type,uint32_t cls,int32_t skill,int32_t missile,int32_t level,uint32_t enabled,uint32_t primary,uint32_t extras) noexcept {
- if(EliteMultishot::Eligible(type,cls)){if(InterlockedIncrement(&count)>500)return;}else if(InterlockedIncrement(&other)>60)return;
- char line[256];snprintf(line,sizeof(line),"ELITE_MS_CREATE type=%u class=%u eligible=%u skill=%d missile=%d level=%d triplet=%u primary=%u extras=%u",type,cls,EliteMultishot::Eligible(type,cls),skill,missile,level,enabled,primary,extras);log(line);
+extern "C" __declspec(dllexport) void R3niEliteMultishotObserveV2(uint32_t type,uint32_t cls,int32_t skill,int32_t missile,int32_t level,uint32_t enabled,uint32_t primary,uint32_t extras,uint32_t reason) noexcept {
+ if(!TryAcquireSRWLockExclusive(&lock))return;
+ bool ok=EliteMultishot::Eligible(type,cls);
+ if(used<600&&((ok&&elite<500)||(!ok&&ordinary<60))){if(ok)++elite;else ++ordinary; records[used++]={type,cls,skill,missile,level,enabled,primary,extras,reason};}
+ ReleaseSRWLockExclusive(&lock);
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* c) noexcept {
  if(!D2RL::HasContext(c))return false;ctx=c;
- if(c->QueryService(&life)==ServiceQueryResult::Success&&life&&life->serviceVersion==1&&life->serviceSize>=LifecycleServiceSize){
-  Lifecycle::GameplayEventListener l={.structSize=Lifecycle::GameplayEventListenerSize,.kind=Lifecycle::GameplayEventKind::GameJoined,.callback=joined};
-  life->registerGameplayEventListener(c,&l,&listener);
-  Lifecycle::MonsterDeathListener d={.structSize=Lifecycle::MonsterDeathListenerSize,.callback=died};
-  if(life->registerMonsterDeathListener)life->registerMonsterDeathListener(c,&d,&deathListener);
+ HMODULE self=nullptr; if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&D2RLoaderLoadPlugin),&self)){
+ DWORD n=GetModuleFileNameW(self,path,1024);if(n>0&&n<1000){while(n&&path[n-1]!=L'\\')--n;wcscpy(path+n,L"r3ni-elite-multishot-probe.log");}else path[0]=0;
  }
- log("ELITE_MS_PROBE_READY limit=500; optional observer; no hooks installed");state();return true;
+ log("ELITE_MS_PROBE 1.1; reason 0=enabled 1=scope/params 2=pair 3=owner 4=descendant 5=origin-position 6=target-position 7=aim-mode 8=coordinates; type=100 death");
+ if(c->QueryService(&life)==ServiceQueryResult::Success&&life&&life->serviceVersion==1&&life->serviceSize>=LifecycleServiceSize){
+  Lifecycle::GameplayEventKind kinds[]={Lifecycle::GameplayEventKind::GameJoined,Lifecycle::GameplayEventKind::LocalPlayerReady,Lifecycle::GameplayEventKind::GameLeft};
+  for(unsigned i=0;i<3;++i){Lifecycle::GameplayEventListener l={.structSize=Lifecycle::GameplayEventListenerSize,.kind=kinds[i],.callback=game};if(life->registerGameplayEventListener)life->registerGameplayEventListener(c,&l,&handles[i]);}
+  Lifecycle::MonsterDeathListener d={.structSize=Lifecycle::MonsterDeathListenerSize,.callback=died};if(life->registerMonsterDeathListener)life->registerMonsterDeathListener(c,&d,&handles[3]);
+ }
+ state("loaded");return true;
 }
 extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {
- if(ctx&&life){if(listener)life->unregisterGameplayEventListener(ctx,listener);if(deathListener&&life->unregisterMonsterDeathListener)life->unregisterMonsterDeathListener(ctx,deathListener);}ctx=nullptr;
+ flush();state("unload");
+ if(ctx&&life){for(unsigned i=0;i<3;++i)if(handles[i]&&life->unregisterGameplayEventListener)life->unregisterGameplayEventListener(ctx,handles[i]);if(handles[3]&&life->unregisterMonsterDeathListener)life->unregisterMonsterDeathListener(ctx,handles[3]);}ctx=nullptr;
 }

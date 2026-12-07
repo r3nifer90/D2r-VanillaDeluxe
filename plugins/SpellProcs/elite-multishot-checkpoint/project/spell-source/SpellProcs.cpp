@@ -206,21 +206,15 @@ Origin DirectSpellOrigin(void* game,void* params,void* owner,Invocation* current
     record(bank,sid)!=reinterpret_cast<const uint8_t*>(row)||!Read(used,0x4c,itemOwner)||itemOwner!=-1)return none;
  return {game,uid,static_cast<uint32_t>(sid),true};
 }
-using EliteProbeFn=void(__cdecl*)(uint32_t,uint32_t,int32_t,int32_t,int32_t,uint32_t,uint32_t,uint32_t) noexcept;
-struct EliteObservation {
- EliteProbeFn notify=nullptr;uint32_t type=99,cls=0;int32_t skill=-1,missile=-1,level=0;
- explicit EliteObservation(void* params) noexcept {
-  HMODULE h=GetModuleHandleW(L"r3ni-elite-multishot-probe.dll");if(!h)return;
-  auto fn=reinterpret_cast<EliteProbeFn>(GetProcAddress(h,"R3niEliteMultishotObserveV1"));if(!fn)return;
-  void* owner=nullptr;
-  if(!Read(params,8,owner)||!Read(owner,0,type)||type!=1||!Read(owner,4,cls))return;
-  if(!Read(params,0x3c,skill)||!Read(params,0x20,missile)||!Read(params,0x40,level))return;
-  notify=fn;
- }
- void Report(uint32_t enabled,uint32_t primary,uint32_t extras) noexcept {
-  if(notify)notify(type,cls,skill,missile,level,enabled,primary,extras);
- }
-};
+using EliteProbeFn=void(__cdecl*)(uint32_t,uint32_t,int32_t,int32_t,int32_t,uint32_t,uint32_t,uint32_t,uint32_t) noexcept;
+void ObserveElite(const Multishot::Plan& plan,uint32_t primary,uint32_t extras) noexcept {
+ // Only the relevant root pairs, avoid module lookup and extra memory reads on unrelated missiles.
+ if(plan.ownerType!=1)return;
+ PreserveError preserve;
+ HMODULE h=GetModuleHandleW(L"r3ni-elite-multishot-probe.dll");if(!h)return;
+ auto fn=reinterpret_cast<EliteProbeFn>(GetProcAddress(h,"R3niEliteMultishotObserveV2"));
+ if(fn)fn(plan.ownerType,plan.ownerClass,plan.obsSkill,plan.obsMissile,plan.obsLevel,plan.enabled,primary,extras,plan.reason);
+}
 void* __fastcall Create(void* game,void* params) noexcept {
 
  if(!Running())return originalCreate(game,params);
@@ -237,7 +231,6 @@ void* __fastcall Create(void* game,void* params) noexcept {
  EndgameSets::MissileChoice choice(params);
  Multishot::Plan triplet(params);
  Scope scope(origin);if(triplet.enabled)scope.invocation.tripled=true;
- EliteObservation probe(params);
  uint32_t extras=0;
  void* missile=originalCreate(game,params);
  if(missile){
@@ -247,7 +240,7 @@ void* __fastcall Create(void* game,void* params) noexcept {
    if(CastOnce(game,owner,origin.skill)){Dispatch(game,owner,getTarget(game,owner),195);}
   }
  }
- probe.Report(triplet.enabled,missile!=nullptr,extras);
+ ObserveElite(triplet,missile!=nullptr,extras);
  return missile;
 }
 int32_t __fastcall MissileDo(void* game,void* missile) noexcept {
@@ -287,7 +280,7 @@ void __fastcall Report(void* game,void* attacker,void* defender,void* damage) no
 }
 
 ConsoleCommandResult Status(D2R::Game::Client*,const ConsoleCommandContext*,void*) noexcept {
- if(context)context->WriteConsoleMessage(Running()?"R3NI_SPELL_PROCS version=0.2.2-elite-multishot-probe-ready active=1":"R3NI_SPELL_PROCS version=0.2.2-elite-multishot-probe-ready active=0");
+ if(context)context->WriteConsoleMessage(Running()?"R3NI_SPELL_PROCS version=0.2.3-elite-multishot-probe-buffered active=1":"R3NI_SPELL_PROCS version=0.2.3-elite-multishot-probe-buffered active=0");
  return ConsoleCommandResult::Handled;
 }
 
@@ -339,13 +332,13 @@ void OnTables(const PluginContext*,const Lifecycle::DataTablesLoadedEvent* e,voi
   &&context->InstallInlineHook(ReportRva,ReportBytes,sizeof(ReportBytes),Report,&originalReport);
  if(!ok){InterlockedExchange(&activation,3);Log("SP_REFUSED: hook installation failed; installed wrappers only forward. Restart before retrying.",true);return;}
  InterlockedExchange(&activation,2);InterlockedExchange(&active,1);
- Log("SP_READY version=0.2.2-elite-multishot-probe-ready on_attack=manual_spell_cast on_striking=confirmed_manual_spell_hit chance=native item_stats=195,198 source_tracking=1 live_used_skill_recovery=1 native_cast_id_dedup=1 per_caster_holy_set=1");
+ Log("SP_READY version=0.2.3-elite-multishot-probe-buffered on_attack=manual_spell_cast on_striking=confirmed_manual_spell_hit chance=native item_stats=195,198 source_tracking=1 live_used_skill_recovery=1 native_cast_id_dedup=1 per_caster_holy_set=1");
 }
 void OnGame(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noexcept {
  if(!e||e->structSize<Lifecycle::GameplayEventSize)return;
  Reset();Log("SP_SESSION_RESET: prior projectile identities discarded.");
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-spell-procs","Spell Procs","0.2.2-elite-multishot-probe-ready","r3ni","Adds the opt-in three-projectile spell affix; preserves player spell CtC, Holy Bolt variants and physical Multishot procs.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-spell-procs","Spell Procs","0.2.3-elite-multishot-probe-buffered","r3ni","Adds the opt-in three-projectile spell affix; preserves player spell CtC, Holy Bolt variants and physical Multishot procs.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) uint32_t R3niSpellProcsCombatStateV1() noexcept {return R3niDiagnostics::SupportedState|static_cast<uint32_t>(InterlockedCompareExchange(&SP::activation,0,0));}
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept {return &SP::info;}
@@ -361,7 +354,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginCont
  if(lifecycle->registerDataTablesLoadedListener(ctx,&listener,&tablesHandle)!=Lifecycle::Result::Success)return false;
  Lifecycle::GameplayEventKind kinds[]={Lifecycle::GameplayEventKind::GameJoined,Lifecycle::GameplayEventKind::GameLeft};
  for(uint32_t i=0;i<2;++i){Lifecycle::GameplayEventListener l={.structSize=Lifecycle::GameplayEventListenerSize,.kind=kinds[i],.callback=OnGame};if(lifecycle->registerGameplayEventListener(ctx,&l,&gameHandles[i])!=Lifecycle::Result::Success)return false;}
- Log("Spell Procs 0.2.2-elite-multishot-probe-ready by r3ni; production build without recording; waiting for DataTablesLoaded; existing item chance and level preserved.");return true;
+ Log("Spell Procs 0.2.3-elite-multishot-probe-buffered by r3ni; production build without recording; waiting for DataTablesLoaded; existing item chance and level preserved.");return true;
 }
 extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {
  using namespace SP;InterlockedExchange(&active,0);InterlockedExchange(&activation,4);
