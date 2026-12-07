@@ -11,9 +11,11 @@ using namespace D2RL;
 const PluginContext* ctx=nullptr;
 const LifecycleService* life=nullptr;
 Lifecycle::ListenerHandle handles[4]={};
-constexpr PluginInfo info={PluginInfoSize,4,"r3ni-elite-multishot-probe","Elite Multishot Probe","1.2.0","r3ni","Buffered read-only Spell Procs observations.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
+constexpr PluginInfo info={PluginInfoSize,4,"r3ni-elite-multishot-probe","Elite Multishot Probe","1.3.0","r3ni","Buffered read-only Spell Procs observations.",PluginFlags::ModScopedOnly|PluginFlags::Shared,{}};
 struct Record{uint32_t type,cls;int32_t skill,missile,level;uint32_t enabled,primary,extras,reason;uint64_t tick=0;};
 SRWLOCK lock=SRWLOCK_INIT;
+struct Trajectory {uint64_t tick;uint32_t volley,guid;int32_t side;uint32_t kind,stage;int32_t x,y;uint32_t valid;};
+Trajectory paths[640];unsigned pathUsed=0;
 Record records[1500];unsigned used=0,ordinary=0,elite=0,deathCount=0,castCount=0,otherPairCount=0;wchar_t path[1024]={};
 void log(const char* msg) noexcept {
  if(!path[0])return;
@@ -31,6 +33,8 @@ void flush() noexcept {
  HANDLE f=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
  if(f!=INVALID_HANDLE_VALUE){
   for(unsigned i=0;i<used;++i){auto&r=records[i];char line[300];int n=snprintf(line,sizeof(line),"ELITE_MS_EVENT tick=%llu type=%u class=%u eligible=%u skill=%d missile=%d level=%d triplet=%u primary=%u extras=%u reason=%u\r\n",r.tick,r.type,r.cls,EliteMultishot::Eligible(1,r.cls),r.skill,r.missile,r.level,r.enabled,r.primary,r.extras,r.reason);DWORD wrote;if(n>0&&n<(int)sizeof(line))WriteFile(f,line,n,&wrote,nullptr);}
+  for(unsigned i=0;i<pathUsed;++i){auto&r=paths[i];char line[240];int n=snprintf(line,sizeof(line),"ELITE_MS_PATH tick=%llu volley=%u guid=%u side=%d missile=%u stage=%u x=%d y=%d valid=%u\r\n",r.tick,r.volley,r.guid,r.side,r.kind,r.stage,r.x,r.y,r.valid);DWORD w;if(n>0&&n<(int)sizeof(line))WriteFile(f,line,n,&w,nullptr);}
+  pathUsed=0;
   char summary[240];int n=snprintf(summary,sizeof(summary),"ELITE_MS_COUNTS casts=%u valid_pairs=%u other_pairs=%u ordinary=%u deaths=%u stored=%u\r\n",castCount,elite,otherPairCount,ordinary,deathCount,used);DWORD wrote;if(n>0&&n<(int)sizeof(summary))WriteFile(f,summary,n,&wrote,nullptr);
   CloseHandle(f);used=0;
  }
@@ -61,13 +65,18 @@ extern "C" __declspec(dllexport) void R3niEliteMultishotObserveV2(uint32_t type,
  if(used<1500&&accept)records[used++]={type,cls,skill,missile,level,enabled,primary,extras,reason,GetTickCount64()};
  ReleaseSRWLockExclusive(&lock);
 }
+extern "C" __declspec(dllexport) void R3niEliteTrajectoryObserveV1(uint32_t volley,uint32_t guid,int32_t side,uint32_t kind,uint32_t stage,int32_t x,int32_t y,uint32_t valid) noexcept {
+ if(!TryAcquireSRWLockExclusive(&lock))return;
+ if(pathUsed<640)paths[pathUsed++]={GetTickCount64(),volley,guid,side,kind,stage,x,y,valid};
+ ReleaseSRWLockExclusive(&lock);
+}
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* c) noexcept {
  if(!D2RL::HasContext(c))return false;ctx=c;
  HMODULE self=nullptr; if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&D2RLoaderLoadPlugin),&self)){
  DWORD n=GetModuleFileNameW(self,path,1024);if(n>0&&n<1000){while(n&&path[n-1]!=L'\\')--n;wcscpy(path+n,L"r3ni-elite-multishot-probe.log");}else path[0]=0;
  }
- log("ELITE_MS_PROBE 1.2; tick=monotonic milliseconds; type=101 cast result; type=1 missile; reason 0=enabled 1=scope/params 2=pair 3=owner 4=descendant 5=origin-position 6=target-position 7=aim-mode 8=coordinates; type=100 death");
+ log("ELITE_MS_PROBE 1.3; trajectory stage=0 created,1-4 server simulation samples; valid=position read; tick=monotonic milliseconds; type=101 cast result; type=1 missile; reason 0=enabled 1=scope/params 2=pair 3=owner 4=descendant 5=origin-position 6=target-position 7=aim-mode 8=coordinates; type=100 death");
  if(c->QueryService(&life)==ServiceQueryResult::Success&&life&&life->serviceVersion==1&&life->serviceSize>=LifecycleServiceSize){
   Lifecycle::GameplayEventKind kinds[]={Lifecycle::GameplayEventKind::GameJoined,Lifecycle::GameplayEventKind::LocalPlayerReady,Lifecycle::GameplayEventKind::GameLeft};
   for(unsigned i=0;i<3;++i){Lifecycle::GameplayEventListener l={.structSize=Lifecycle::GameplayEventListenerSize,.kind=kinds[i],.callback=game};if(life->registerGameplayEventListener){auto r=life->registerGameplayEventListener(c,&l,&handles[i]);char b[100];snprintf(b,sizeof(b),"lifecycle kind=%u result=%u",(unsigned)kinds[i],(unsigned)r);log(b);}}
