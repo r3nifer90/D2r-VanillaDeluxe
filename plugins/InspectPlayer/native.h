@@ -36,12 +36,20 @@ inline Ptr viewer(){
 inline bool eligible(const Target& t,Ptr local){
  return t.ptr && t.ptr!=local && ((t.unit.type==0)||(t.unit.type==1&&(t.unit.row==417||t.unit.row==418||t.unit.row==357)));
 }
-template<class F> void visit(unsigned type,unsigned bucket,F test){
- Ptr p=0;read(base+0x2a23910+type*1024+8*bucket,p);
+template<class F> void chain(unsigned type,unsigned bucket,Ptr p,F test){
  for(unsigned steps=0;p&&steps<128;++steps){
   Target t{p,{}};if(!read(p,t.unit)||t.unit.type!=type||(t.unit.id&127)!=bucket||test(t))break;
   Ptr next{};if(!read(p+0x158,next)||next==p)break;p=next;
  }
+}
+template<class F> void visit(unsigned type,unsigned bucket,F test){
+ Ptr p{};if(read(base+0x2a23910+type*1024+8*bucket,p))chain(type,bucket,p,test);
+}
+template<class F> void allies(Ptr local,F callback){
+ Ptr heads[2][128];
+ if(!read(base+0x2a23910,heads))return;
+ for(unsigned type=0;type<2;++type)for(unsigned b=0;b<128;++b)
+  if(heads[type][b])chain(type,b,heads[type][b],[&](Target t){if(eligible(t,local))callback(t);return false;});
 }
 inline Target find(unsigned type,unsigned id){
  Target result{};visit(type,id&127,[&](Target t){if(t.unit.id!=id)return false;result=t;return true;});return result;
@@ -60,13 +68,12 @@ inline Target select(Ptr local,Point mouse,float w,float h){
  x={x.x-o.x,x.y-o.y};y={y.x-o.x,y.y-o.y};
  float det=x.x*y.y-x.y*y.x;if(!(det>0.00001f||det<-0.00001f))return {};
  float best=2.f;Target result{};const float scale=h/1080.f;
- for(unsigned type=0;type<=1;++type)for(unsigned b=0;b<128;++b)visit(type,b,[&](Target t){
-  if(!eligible(t,local))return false;
-  Ptr path{};unsigned pos[2];if(!read(t.ptr+0x38,path)||!read(path,pos))return false;
+ allies(local,[&](Target t){
+  Ptr path{};unsigned pos[2];if(!read(t.ptr+0x38,path)||!read(path,pos))return;
   Point d{pos[0]/65536.f-o.x,pos[1]/65536.f-o.y};
   float dx=(center.x+64*(d.x*y.y-d.y*y.x)/det-mouse.x)/(36*scale);
   float dy=(center.y+64*(x.x*d.y-x.y*d.x)/det-36*scale-mouse.y)/(54*scale);
-  float score=dx*dx+dy*dy;if(score<=1&&score<best){result=t;best=score;}return false;
+  float score=dx*dx+dy*dy;if(score<=1&&score<best){result=t;best=score;}
  });return result;
 }
 constexpr unsigned slotCount=10,capacity=32768;
