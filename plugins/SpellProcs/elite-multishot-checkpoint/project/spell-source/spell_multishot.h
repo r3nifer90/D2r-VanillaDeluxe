@@ -28,7 +28,10 @@ struct Plan {
   memcpy(&owner,saved+8,8);memcpy(&origin,saved+0x10,8);memcpy(&target,saved+0x18,8);memcpy(&flags,saved,4);memcpy(&sid,saved+0x3c,4);memcpy(&level,saved+0x40,4);memcpy(&mid,saved+0x20,4);
   obsSkill=sid;obsMissile=mid;obsLevel=level;
   // Observe a mismatched projectile for known skills without scanning all missiles.
-  switch(sid){case 36:case 39:case 45:case 47:case 55:case 84:case 101:case 245:case 395:break;default:reason=2;return;}
+  switch(sid){case 36:case 39:case 45:case 47:case 55:case 84:case 101:case 245:case 395:break;default:
+   // Diagnostic only: record unlisted missiles from a verified elite cast scope.
+   for(auto* scope=SP::Current();scope;scope=scope->previous)if(scope->traceOwner&&scope->traceOwner==owner){ownerType=1;ownerClass=scope->traceClass;break;}
+   reason=2;return;}
   uint32_t type=99,classId=0;
   const bool readOwner=SP::Read(owner,0,type)&&SP::Read(owner,4,classId);ownerType=type;ownerClass=classId;
   if(level<1||level>255||!Allowed(sid,mid)){reason=2;return;}
