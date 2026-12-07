@@ -232,45 +232,6 @@ void ObserveElite(const Multishot::Plan& plan,uint32_t primary,uint32_t extras) 
  auto fn=reinterpret_cast<EliteProbeFn>(GetProcAddress(h,"R3niEliteMultishotObserveV2"));
  if(fn)fn(plan.ownerType,plan.ownerClass,plan.obsSkill,plan.obsMissile,plan.obsLevel,plan.enabled,primary,extras,plan.reason);
 }
-// Optional bounded diagnostic of simulated missile trajectories; no new hooks.
-struct TraceEntry { void* game; uint32_t guid,kind,volley; int32_t side; unsigned samples; };
-SRWLOCK trajectoryLock=SRWLOCK_INIT;
-TraceEntry trajectory[128]={};
-unsigned trajectoryUsed=0,volleyCounter=0;
-using TrajectoryFn=void(__cdecl*)(uint32_t,uint32_t,int32_t,uint32_t,uint32_t,int32_t,int32_t,uint32_t) noexcept;
-void EmitTrajectory(const TraceEntry& e,void* missile,uint32_t stage) noexcept {
- PreserveError preserve;
- HMODULE h=GetModuleHandleW(L"r3ni-elite-multishot-probe.dll");if(!h)return;
- auto fn=reinterpret_cast<TrajectoryFn>(GetProcAddress(h,"R3niEliteTrajectoryObserveV1"));if(!fn)return;
- int32_t x=0,y=0;bool valid=Multishot::Position(missile,x,y);
- fn(e.volley,e.guid,e.side,e.kind,stage,x,y,valid);
-}
-unsigned TraceVolley(const Multishot::Plan& plan) noexcept {
- if(!plan.enabled||!EliteMultishot::Eligible(plan.ownerType,plan.ownerClass)||!InterlockedCompareExchange(&diagnosticPresent,0,0))return 0;
- if(!TryAcquireSRWLockExclusive(&trajectoryLock))return 0;
- unsigned v=trajectoryUsed+3<=128?++volleyCounter:0;
- ReleaseSRWLockExclusive(&trajectoryLock);return v;
-}
-void TraceCreated(void* game,void* missile,unsigned volley,int side) noexcept {
- if(!volley||!missile)return;PreserveError preserve;
- uint32_t guid=0,kind=0;if(!Identity(missile,guid,kind))return;
- TraceEntry e{game,guid,kind,volley,side,0};
- if(!TryAcquireSRWLockExclusive(&trajectoryLock))return;
- bool stored=trajectoryUsed<128;if(stored)trajectory[trajectoryUsed++]=e;
- ReleaseSRWLockExclusive(&trajectoryLock);
- if(stored)EmitTrajectory(e,missile,0);
-}
-void TraceStep(void* game,void* missile,uint32_t guid,uint32_t kind) noexcept {
- if(!InterlockedCompareExchange(&diagnosticPresent,0,0))return;
- switch(kind){case 58:case 59:case 91:case 62:case 96:case 192:case 55:case 755:case 478:case 697:break;default:return;}
- PreserveError preserve;
- if(!TryAcquireSRWLockExclusive(&trajectoryLock))return;
- TraceEntry copy{};bool found=false;
- for(unsigned i=0;i<trajectoryUsed;++i){auto& e=trajectory[i];
-  if(e.game==game&&e.guid==guid&&e.kind==kind&&e.samples<4){++e.samples;copy=e;found=true;break;}}
- ReleaseSRWLockExclusive(&trajectoryLock);
- if(found)EmitTrajectory(copy,missile,copy.samples);
-}
 void* __fastcall Create(void* game,void* params) noexcept {
 
  if(!Running())return originalCreate(game,params);
@@ -288,11 +249,10 @@ void* __fastcall Create(void* game,void* params) noexcept {
  Multishot::Plan triplet(params);
  Scope scope(origin);if(triplet.enabled)scope.invocation.tripled=true;
  uint32_t extras=0;
- const unsigned volley=TraceVolley(triplet);
  void* missile=originalCreate(game,params);
  if(missile){
-  Remember(game,missile,origin);TraceCreated(game,missile,volley,0);
-  if(triplet.enabled){for(int side=-1;side<=1;side+=2){alignas(16) uint8_t copy[0xa0];if(triplet.Side(copy,side)){void* extra=originalCreate(game,copy);if(extra){++extras;Remember(game,extra,origin);TraceCreated(game,extra,volley,side);}}}}
+  Remember(game,missile,origin);
+  if(triplet.enabled){for(int side=-1;side<=1;side+=2){alignas(16) uint8_t copy[0xa0];if(triplet.Side(copy,side)){void* extra=originalCreate(game,copy);if(extra){++extras;Remember(game,extra,origin);}}}}
   if(recovered){
    if(CastOnce(game,owner,origin.skill)){Dispatch(game,owner,getTarget(game,owner),195);}
   }
@@ -305,7 +265,6 @@ int32_t __fastcall MissileDo(void* game,void* missile) noexcept {
  if(!Running())return originalDo(game,missile);
  uint32_t guid=0,kind=0;const bool known=Identity(missile,guid,kind);
  Origin origin=known?FindKey(game,guid,kind):Origin{};Scope scope(origin);
- if(known)TraceStep(game,missile,guid,kind);
  const int32_t result=originalDo(game,missile);
  // The dispatcher may already have freed the Unit before returning 2.
  // Expire by the captured identity; never dereference missile after original.
@@ -338,7 +297,7 @@ void __fastcall Report(void* game,void* attacker,void* defender,void* damage) no
 }
 
 ConsoleCommandResult Status(D2R::Game::Client*,const ConsoleCommandContext*,void*) noexcept {
- if(context)context->WriteConsoleMessage(Running()?"R3NI_SPELL_PROCS version=0.2.5-elite-trajectory-trace active=1":"R3NI_SPELL_PROCS version=0.2.5-elite-trajectory-trace active=0");
+ if(context)context->WriteConsoleMessage(Running()?"R3NI_SPELL_PROCS version=0.2.6-elite-spread-test active=1":"R3NI_SPELL_PROCS version=0.2.6-elite-spread-test active=0");
  return ConsoleCommandResult::Handled;
 }
 
@@ -390,15 +349,14 @@ void OnTables(const PluginContext*,const Lifecycle::DataTablesLoadedEvent* e,voi
   &&context->InstallInlineHook(ReportRva,ReportBytes,sizeof(ReportBytes),Report,&originalReport);
  if(!ok){InterlockedExchange(&activation,3);Log("SP_REFUSED: hook installation failed; installed wrappers only forward. Restart before retrying.",true);return;}
  InterlockedExchange(&activation,2);InterlockedExchange(&active,1);
- Log("SP_READY version=0.2.5-elite-trajectory-trace on_attack=manual_spell_cast on_striking=confirmed_manual_spell_hit chance=native item_stats=195,198 source_tracking=1 live_used_skill_recovery=1 native_cast_id_dedup=1 per_caster_holy_set=1");
+ Log("SP_READY version=0.2.6-elite-spread-test on_attack=manual_spell_cast on_striking=confirmed_manual_spell_hit chance=native item_stats=195,198 source_tracking=1 live_used_skill_recovery=1 native_cast_id_dedup=1 per_caster_holy_set=1");
 }
 void OnGame(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noexcept {
  if(!e||e->structSize<Lifecycle::GameplayEventSize)return;
  InterlockedExchange(&diagnosticPresent,e->kind==Lifecycle::GameplayEventKind::GameJoined&&GetModuleHandleW(L"r3ni-elite-multishot-probe.dll")?1:0);
- AcquireSRWLockExclusive(&trajectoryLock);trajectoryUsed=volleyCounter=0;ReleaseSRWLockExclusive(&trajectoryLock);
  Reset();Log("SP_SESSION_RESET: prior projectile identities discarded.");
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-spell-procs","Spell Procs","0.2.5-elite-trajectory-trace","r3ni","Adds the opt-in three-projectile spell affix; preserves player spell CtC, Holy Bolt variants and physical Multishot procs.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-spell-procs","Spell Procs","0.2.6-elite-spread-test","r3ni","Adds the opt-in three-projectile spell affix; preserves player spell CtC, Holy Bolt variants and physical Multishot procs.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) uint32_t R3niSpellProcsCombatStateV1() noexcept {return R3niDiagnostics::SupportedState|static_cast<uint32_t>(InterlockedCompareExchange(&SP::activation,0,0));}
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept {return &SP::info;}
@@ -414,7 +372,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginCont
  if(lifecycle->registerDataTablesLoadedListener(ctx,&listener,&tablesHandle)!=Lifecycle::Result::Success)return false;
  Lifecycle::GameplayEventKind kinds[]={Lifecycle::GameplayEventKind::GameJoined,Lifecycle::GameplayEventKind::GameLeft};
  for(uint32_t i=0;i<2;++i){Lifecycle::GameplayEventListener l={.structSize=Lifecycle::GameplayEventListenerSize,.kind=kinds[i],.callback=OnGame};if(lifecycle->registerGameplayEventListener(ctx,&l,&gameHandles[i])!=Lifecycle::Result::Success)return false;}
- Log("Spell Procs 0.2.5-elite-trajectory-trace by r3ni; production build without recording; waiting for DataTablesLoaded; existing item chance and level preserved.");return true;
+ Log("Spell Procs 0.2.6-elite-spread-test by r3ni; production build without recording; waiting for DataTablesLoaded; existing item chance and level preserved.");return true;
 }
 extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {
  using namespace SP;InterlockedExchange(&active,0);InterlockedExchange(&activation,4);

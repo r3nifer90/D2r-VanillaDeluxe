@@ -52,8 +52,11 @@ struct Plan {
  }
  bool Side(uint8_t* out,int side) const noexcept {
   if(!enabled)return false;memcpy(out,saved,sizeof(saved));
-  // tan(angle)=1/5: two symmetric side shots, about11.3 degrees each.
-  int32_t a=5*dx-side*dy,b=5*dy+side*dx;
+  // Keep existing player and verified Bone Spear spread. Trial wider
+  // elite single-projectile spread to distinguish overlapping visuals.
+  const bool wider=EliteMultishot::Eligible(ownerType,ownerClass)&&obsSkill!=84;
+  const int scaleAngle=wider?2:5;
+  int32_t a=scaleAngle*dx-side*dy,b=scaleAngle*dy+side*dx;
   int32_t aa=a<0?-a:a,bb=b<0?-b:b,scale=aa>bb?aa:bb;if(!scale)return false;
   a=static_cast<int32_t>((static_cast<int64_t>(a)*64)/scale);b=static_cast<int32_t>((static_cast<int64_t>(b)*64)/scale);
   uint32_t flags=0;memcpy(&flags,out,4);flags=(flags|3u)&~0x20u;
