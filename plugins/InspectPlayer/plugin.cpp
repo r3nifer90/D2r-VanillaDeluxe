@@ -13,12 +13,14 @@ using WinPoint=POINT; using WinRect=RECT;
 struct WinPoint{int x,y;};
 struct WinRect{int left,top,right,bottom;};
 extern "C" int GetCursorPos(WinPoint*),ScreenToClient(void*,WinPoint*),GetClientRect(void*,WinRect*);
+using DWORD=unsigned;
+extern "C" DWORD GetWindowThreadProcessId(void*,DWORD*),GetCurrentProcessId();
 extern "C" void* GetForegroundWindow();
 extern "C" uint64_t GetTickCount64();
 extern "C" short GetAsyncKeyState(int);
 #endif
 namespace {
-const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.0","r3ni","Point at an ally and press O. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
+const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.1","r3ni","Point at an ally and press O. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
 const InputService* input{};const NetworkService* net{};const OverlayService* overlay{};const LifecycleService* life{};
 const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandles[3]{};
 using Peer=Network::PeerHandle;
@@ -32,10 +34,16 @@ native::Gear panel{},outgoing{};
 native::Target target{};unsigned self{},serial{},nextSlot{},nextByte{},servedSerial{},servedTo{};
 bool inGame{},shown{},pending{},served{},asClient{};
 uint64_t retry{},connectAt{},noticeUntil{};native::Point clicked{};
+bool chooser{},oHeld{};uint64_t lastPress{},refresh{};native::Target hovered{},options[32]{};unsigned optionCount{};
+const char* caption(const native::Target& t){
+ if(!t.unit.type)return "Player";
+ switch(t.unit.row){case 417:return "Shadow Warrior";case 418:return "Shadow Master";default:return "Valkyrie";}
+}
 const char* notice="";const char* title="";
 bool mouse(native::Point& fraction){
  auto win=GetForegroundWindow();WinPoint p{};WinRect r{};
- if(!win||!GetCursorPos(&p)||!ScreenToClient(win,&p)||!GetClientRect(win,&r)||r.right<=0||r.bottom<=0)return false;
+ DWORD pid{};if(!win||!GetWindowThreadProcessId(win,&pid)||pid!=GetCurrentProcessId())return false;
+ if(!GetCursorPos(&p)||!ScreenToClient(win,&p)||!GetClientRect(win,&r)||r.right<=0||r.bottom<=0)return false;
  fraction={float(p.x)/r.right,float(p.y)/r.bottom};return fraction.x>=0&&fraction.x<=1&&fraction.y>=0&&fraction.y<=1;
 }
 void enqueue(Peer peer,Kind kind,const void* data,unsigned n){
@@ -84,13 +92,20 @@ void process(Event& e,native::Ptr local){
 void gameplay(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noexcept{
  if(!e)return;
  if(e->kind==Lifecycle::GameplayEventKind::LocalPlayerReady){self=e->playerId;inGame=true;connectAt=0;return;}
- inGame=shown=pending=served=asClient=false;noticeUntil=0;memset(peers,0,sizeof peers);
+ inGame=shown=pending=served=asClient=false;noticeUntil=refresh=lastPress=0;hovered={};chooser=oHeld=false;memset(peers,0,sizeof peers);
  AcquireSRWLockExclusive(&queueLock);begin=end;ReleaseSRWLockExclusive(&queueLock);
 }
+bool press(){
+ auto now=GetTickCount64();
+ if(lastPress&&now-lastPress<180)return true;
+ lastPress=now;
+ if(shown){shown=false;return true;}
+ pending=mouse(clicked);return pending;
+}
 Input::ActionResult key(const PluginContext*,const Input::ActionEvent* e,void*) noexcept{
- if(!e||e->kind!=Input::ActionEventKind::Pressed||!inGame)return Input::ActionResult::Ignored;
- if(shown){shown=false;return Input::ActionResult::Handled;}
- pending=mouse(clicked);return pending?Input::ActionResult::Handled:Input::ActionResult::Ignored;
+ if(!e||e->kind!=Input::ActionEventKind::Pressed)return Input::ActionResult::Ignored;
+ if(!inGame&&!native::viewer())return Input::ActionResult::Ignored;
+ return press()?Input::ActionResult::Handled:Input::ActionResult::Ignored;
 }
 const char* labels[]={"Helm","Amulet","Armor","Main hand","Off hand","Ring","Ring","Belt","Boots","Gloves"};
 struct Cell{int x,y;};constexpr Cell layout[]={{1,0},{2,0},{1,1},{0,1},{2,1},{0,2},{2,2},{1,2},{2,3},{0,3}};
@@ -160,12 +175,35 @@ void display(const Overlay::Frame& f){
  if(row>rows){const char* help="PgUp / PgDn";line(f,x+9*z,f.screenHeight-41*z,help,strlen(help),14*z,dim);}
 }
 void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
- if(!inGame||!f||f->screenHeight<240||f->screenWidth<320)return;
- auto now=GetTickCount64();auto local=native::viewer();if(!local)return;
- native::Unit viewer{};if(!native::read(local,viewer)||viewer.type!=0)return;self=viewer.id;
+ if(!f||f->screenHeight<240||f->screenWidth<320)return;
+ auto now=GetTickCount64();auto local=native::viewer();
+ if(!local&&inGame)local=native::find(0,self).ptr;
+ native::Unit viewer{};
+ if(!local||!native::read(local,viewer)||viewer.type!=0)return;
+ inGame=true;self=viewer.id;
+ native::Point m{};bool hasMouse=mouse(m);
+ if(!shown&&!chooser&&now>=refresh){
+  hovered=hasMouse?native::select(local,{m.x*f->screenWidth,m.y*f->screenHeight},f->screenWidth,f->screenHeight):native::Target{};
+  refresh=now+100;
+ }
+ bool held=(GetAsyncKeyState('O')&0x8000)!=0;
+ if(held&&!oHeld&&hasMouse)press();
+ oHeld=held;
+ float z=f->screenHeight/900.f,left=f->screenWidth*.35f,top=f->screenHeight*.17f;
  if(now>=connectAt){if(!asClient&&!peers[0].handle)net->connectToHost(owner,channel);if(asClient)send(0,Hello,{self});connectAt=now+3000;}
  Event e{};for(unsigned i=0;i<32&&pop(e);++i)process(e,local);
  if(pending){pending=false;target=native::select(local,{clicked.x*f->screenWidth,clicked.y*f->screenHeight},f->screenWidth,f->screenHeight);
+  if(chooser){
+   target={};float y=clicked.y*f->screenHeight-top-45*z;
+   if(clicked.x*f->screenWidth>=left&&clicked.x*f->screenWidth<left+300*z&&y>=0&&y<28*z*optionCount){
+    auto t=options[unsigned(y/(28*z))];target=native::find(t.unit.type,t.unit.id);
+    if(target.unit.row!=t.unit.row||!native::eligible(target,local))target={};
+   }
+   chooser=false;
+  }else if(!target.ptr){
+   optionCount=0;native::allies(local,[&](native::Target t){if(optionCount<32)options[optionCount++]=t;});
+   chooser=optionCount!=0;
+  }
   shown=target.ptr!=0;
   if(shown){++serial;nextByte=nextSlot=0;retry=0;for(auto& s:panel.slot)s.text[0]=0;
    if(target.unit.type==0){title="Player equipment";}else{
@@ -178,7 +216,21 @@ void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
  if(shown&&target.unit.type==0&&nextSlot<10&&now>=retry){
   route(Request,{self,target.unit.id,serial,(uint16_t)nextSlot,(uint16_t)nextByte});retry=now+450;
  }
- if(shown)display(*f);
+ if(chooser){
+  box(*f,left,top,300*z,(49+28*optionCount)*z,{.04f,.04f,.05f,.97f});
+  line(*f,left+8*z,top+8*z,"Point at a target and press O",29,16*z,gold);
+  for(unsigned i=0;i<optionCount;++i){
+   float y=top+(45+28*i)*z;bool hot=hasMouse&&m.x*f->screenWidth>=left&&m.x*f->screenWidth<left+300*z&&m.y*f->screenHeight>=y&&m.y*f->screenHeight<y+28*z;
+   if(hot)box(*f,left,y,300*z,28*z,{.25f,.2f,.12f,1});
+   const char* text=caption(options[i]);line(*f,left+8*z,y,text,strlen(text),17*z,hot?gold:white);
+  }
+ }else if(shown)display(*f);
+ else if(hasMouse&&hovered.ptr){
+  const char* text=caption(hovered);float x=m.x*f->screenWidth+14*z,y=m.y*f->screenHeight+16*z;
+  if(x+178*z>f->screenWidth)x-=192*z;if(y+29*z>f->screenHeight)y-=48*z;
+  box(*f,x,y,178*z,28*z,{.04f,.04f,.05f,.94f});line(*f,x+5*z,y+3*z,"[O]",3,16*z,gold);
+  line(*f,x+38*z,y+3*z,text,strlen(text),16*z,white);
+ }
  else if(now<noticeUntil)line(*f,30,80,notice,strlen(notice),18,gold);
 }
 }
