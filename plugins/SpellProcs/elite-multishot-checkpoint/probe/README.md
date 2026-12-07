@@ -1,0 +1,3 @@
+# Optional diagnostics (0.2.2)
+Install both rebuilt Spell Procs and the separate r3ni-elite-multishot-probe.dll. The observer is optional and never alters decisions. Without the probe, no observations are emitted. The probe logs module activation, creation results and monster deaths through the D2RLoader logging service. The first 500 eligible and 60 other missile records per session are emitted. Not validated in the live game. Existing compatibility checks remain unchanged.
+Build the main plugin using ../build.sh. Build probe.cpp with C++20, the SDK include directory at ../project/spell-source/third_party/plugin-sdk/include, link shared Windows DLL and the same ABI 4 resource object. No additional native hooks.
