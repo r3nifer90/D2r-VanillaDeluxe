@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(InspectPlayer LANGUAGES CXX RC)
+set(D2RL_SDK_INCLUDE "" CACHE PATH "Directory containing D2RLPlugin/context.h")
+add_library(inspect SHARED plugin.cpp native.h inspect.rc)
+target_include_directories(inspect PRIVATE "${D2RL_SDK_INCLUDE}")
+target_compile_features(inspect PRIVATE cxx_std_20)
+target_link_libraries(inspect PRIVATE user32 kernel32)
+set_target_properties(inspect PROPERTIES OUTPUT_NAME "r3ni-inspect")
