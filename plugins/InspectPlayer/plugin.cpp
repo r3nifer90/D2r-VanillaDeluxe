@@ -5,6 +5,8 @@
 #include <D2RLPlugin/overlay.h>
 #include <D2RLPlugin/lifecycle_events.h>
 #include "native.h"
+#include <D2RLPlugin/threads.h>
+#include <atomic>
 #include <cstdio>
 using namespace D2RL;
 #ifdef _WIN32
@@ -19,8 +21,9 @@ extern "C" void* GetForegroundWindow();
 extern "C" uint64_t GetTickCount64();
 extern "C" short GetAsyncKeyState(int);
 #endif
+#include "surface.h"
 namespace {
-const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.1","r3ni","Point at an ally and press O. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
+const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.2","r3ni","Point at an ally and press O. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
 const InputService* input{};const NetworkService* net{};const OverlayService* overlay{};const LifecycleService* life{};
 const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandles[3]{};
 using Peer=Network::PeerHandle;
@@ -104,16 +107,18 @@ bool press(){
 }
 Input::ActionResult key(const PluginContext*,const Input::ActionEvent* e,void*) noexcept{
  if(!e||e->kind!=Input::ActionEventKind::Pressed)return Input::ActionResult::Ignored;
- if(!inGame&&!native::viewer())return Input::ActionResult::Ignored;
+
  return press()?Input::ActionResult::Handled:Input::ActionResult::Ignored;
 }
 const char* labels[]={"Helm","Amulet","Armor","Main hand","Off hand","Ring","Ring","Belt","Boots","Gloves"};
 struct Cell{int x,y;};constexpr Cell layout[]={{1,0},{2,0},{1,1},{0,1},{2,1},{0,2},{2,2},{1,2},{2,3},{0,3}};
 Overlay::Color gold{.93f,.78f,.48f,1},white{.93f,.94f,.95f,1},dim{.56f,.58f,.61f,1};
 void box(const Overlay::Frame& f,float x,float y,float w,float h,Overlay::Color color){
+ if(surface::collecting){surface::bounds(int(x),int(y),int(w),int(h));return;}
  Overlay::FilledRectangleRequest r{};r.structSize=sizeof r;r.canvas=f.canvas;r.rect={x,y,x+w,y+h};r.color=color;overlay->drawFilledRectangle(owner,&r);
 }
 void line(const Overlay::Frame& f,float x,float y,const char* s,unsigned n,float size,Overlay::Color color){
+ if(surface::collecting){surface::add(x,y,s,n,size);return;}
  if(!n)return;Overlay::TextRequest r{};r.structSize=sizeof r;r.canvas=f.canvas;r.position={x,y};r.color=color;r.textSize=size;r.text=s;r.textLength=n;overlay->drawText(owner,&r);
 }
 unsigned markup(const unsigned char* s,unsigned n){
@@ -174,21 +179,34 @@ void display(const Overlay::Frame& f){
  if(page&&page*rows>=row)page=row?(row-1)/rows:0;
  if(row>rows){const char* help="PgUp / PgDn";line(f,x+9*z,f.screenHeight-41*z,help,strlen(help),14*z,dim);}
 }
-void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
+void frame(const Overlay::Frame* f){
  if(!f||f->screenHeight<240||f->screenWidth<320)return;
+ native::Point m{};bool hasMouse=mouse(m);
+ bool held=(GetAsyncKeyState('O')&0x8000)!=0;
+ if(held&&!oHeld&&hasMouse)press();
+ oHeld=held;
  auto now=GetTickCount64();auto local=native::viewer();
  if(!local&&inGame)local=native::find(0,self).ptr;
  native::Unit viewer{};
- if(!local||!native::read(local,viewer)||viewer.type!=0)return;
+ if(!local||!native::read(local,viewer)||viewer.type!=0){
+  // In single player the client table identifies the local unit unambiguously.
+  unsigned found=0;native::Ptr candidate=0;native::Ptr heads[128]{};
+  if(native::read(native::base+0x2a23910,heads)){
+   for(unsigned b=0;b<128;++b)if(heads[b])native::chain(0,b,heads[b],[&](native::Target t){candidate=t.ptr;return ++found>1;});
+  }
+  if(found!=1||!native::read(candidate,viewer)){
+   if(pending){pending=false;notice="Inspect: character equipment is unavailable.";noticeUntil=now+3000;}
+   if(now<noticeUntil)line(*f,30,80,notice,strlen(notice),18,gold);
+   return;
+  }
+  local=candidate;
+ }
  inGame=true;self=viewer.id;
- native::Point m{};bool hasMouse=mouse(m);
+
  if(!shown&&!chooser&&now>=refresh){
   hovered=hasMouse?native::select(local,{m.x*f->screenWidth,m.y*f->screenHeight},f->screenWidth,f->screenHeight):native::Target{};
   refresh=now+100;
  }
- bool held=(GetAsyncKeyState('O')&0x8000)!=0;
- if(held&&!oHeld&&hasMouse)press();
- oHeld=held;
  float z=f->screenHeight/900.f,left=f->screenWidth*.35f,top=f->screenHeight*.17f;
  if(now>=connectAt){if(!asClient&&!peers[0].handle)net->connectToHost(owner,channel);if(asClient)send(0,Hello,{self});connectAt=now+3000;}
  Event e{};for(unsigned i=0;i<32&&pop(e);++i)process(e,local);
@@ -202,7 +220,8 @@ void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
    chooser=false;
   }else if(!target.ptr){
    optionCount=0;native::allies(local,[&](native::Target t){if(optionCount<32)options[optionCount++]=t;});
-   chooser=optionCount!=0;
+   if(optionCount==1&&options[0].unit.type==1)target=options[0];
+   else chooser=optionCount!=0;
   }
   shown=target.ptr!=0;
   if(shown){++serial;nextByte=nextSlot=0;retry=0;for(auto& s:panel.slot)s.text[0]=0;
@@ -233,6 +252,26 @@ void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
  }
  else if(now<noticeUntil)line(*f,30,80,notice,strlen(notice),18,gold);
 }
+const ThreadService* ui{};void* timer{};std::atomic<uint64_t> queuedAt{};std::atomic<bool> stopping{};
+void pulse(const PluginContext*,void*) noexcept{
+ queuedAt.store(0);if(stopping.load())return;
+ auto win=GetForegroundWindow();DWORD pid{};WinRect r{};
+ if(!win||!GetWindowThreadProcessId(win,&pid)||pid!=GetCurrentProcessId()||!GetClientRect(win,&r)||r.right<320||r.bottom<240){surface::hide();return;}
+ Overlay::Frame f{};f.screenWidth=float(r.right);f.screenHeight=float(r.bottom);
+ surface::begin();frame(&f);surface::finish(win,r.right,r.bottom);
+}
+void tick(void*,unsigned char){
+ if(stopping.load())return;
+ auto now=GetTickCount64();auto last=queuedAt.load();
+ if(last&&now-last<1500)return;
+ if(!queuedAt.compare_exchange_strong(last,now))return;
+ if(ui->runOnUiThread(owner,pulse,nullptr)!=Threads::Result::Success)queuedAt.store(0);
+}
+void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
+ // Use the ordinary renderer as well (including exclusive fullscreen).
+ frame(f);
+}
+
 }
 extern "C" __declspec(dllexport) const PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &info;}
 extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept;
@@ -268,9 +307,15 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
      D2RLoaderUnloadPlugin();
      return false;
  }
+ stopping.store(false);queuedAt.store(0);
+ if(c->QueryService(&ui)==ServiceQueryResult::Success&&ui&&ui->runOnUiThread){
+  CreateTimerQueueTimer(&timer,nullptr,tick,nullptr,100,75,0);
+ }
  return true;
 }
-extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {inGame=shown=pending=false;
+extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept {stopping.store(true);
+ if(timer){DeleteTimerQueueTimer(nullptr,timer,(void*)(intptr_t)-1);timer=nullptr;}
+ surface::close();inGame=shown=pending=false;
  if(owner){if(action&&input->unregisterAction)input->unregisterAction(owner,action);if(frameHandle&&overlay->unregisterFrameCallback)overlay->unregisterFrameCallback(owner,frameHandle);for(auto &h:gameHandles){if(h&&life->unregisterGameplayEventListener)life->unregisterGameplayEventListener(owner,h);h={};}if(channel&&net->unregisterChannel)net->unregisterChannel(owner,channel);}action={};frameHandle={};channel={};owner=nullptr;
 }
 
