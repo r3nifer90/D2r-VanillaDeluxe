@@ -45,13 +45,14 @@ inline void add(float x,float y,const char* s,unsigned n,float size,D2RL::Overla
 }
 inline void picture(int x,int y,int w,int h,unsigned slot){auto p=reserve(x,y,w,h,slot);if(p)p->n=~0u;}
 inline void hide(){if(window)ShowWindow(window,0);}
-inline void finish(Window parent,int width,int height){
- collecting=false;if(!parent||!count){hide();return;}
+inline bool finish(Window parent,int width,int height){
+ collecting=false;if(!parent||!count){hide();return true;}
  if(right>width)right=width;if(bottom>height)bottom=height;
- SIZE sz{right-left,bottom-top};if(sz.cx<=0||sz.cy<=0){hide();return;}
+ SIZE sz{right-left,bottom-top};if(sz.cx<=0||sz.cy<=0){hide();return false;}
  if(!window)window=CreateWindowExA(0x80000|0x08000000|0x80|0x20,"STATIC","",0x80000000u|0x08000000u,0,0,0,0,parent,nullptr,nullptr,nullptr);
- WinPoint dest{left,top},src{};if(!window||!ClientToScreen(parent,&dest)){hide();return;}
+ WinPoint dest{left,top},src{};if(!window||!ClientToScreen(parent,&dest)){hide();return false;}
  auto screen=GetDC(nullptr);auto dc=CreateCompatibleDC(screen);auto bm=CreateCompatibleBitmap(screen,sz.cx,sz.cy);
+ bool drawn=false;
  if(dc&&bm){
  auto old=SelectObject(dc,bm);auto brush=(HBRUSH)GetStockObject(18);WinRect area{0,0,sz.cx,sz.cy};
  constexpr unsigned key=0xff00ff;SetDCBrushColor(dc,key);FillRect(dc,&area,brush);SetBkMode(dc,1);
@@ -75,10 +76,13 @@ inline void finish(Window parent,int width,int height){
   auto prev=font?SelectObject(dc,font):nullptr;SetTextColor(dc,p.rgb);TextOutW(dc,x,y,wide,n);
   if(font){SelectObject(dc,prev);DeleteObject(font);}
  }
- if(UpdateLayeredWindow(window,screen,&dest,&sz,dc,&src,key,nullptr,1))ShowWindow(window,8);else hide();
+ if(UpdateLayeredWindow(window,screen,&dest,&sz,dc,&src,key,nullptr,1)){
+  drawn=SetWindowPos(window,(Window)(intptr_t)-1,0,0,0,0,0x53)!=0;
+ }
+ if(!drawn)hide();
  SelectObject(dc,old);
  }
- if(bm)DeleteObject(bm);if(dc)DeleteDC(dc);if(screen)ReleaseDC(nullptr,screen);
+ if(bm)DeleteObject(bm);if(dc)DeleteDC(dc);if(screen)ReleaseDC(nullptr,screen);return drawn;
 }
 inline void close(){hide();if(window)PostMessageA(window,0x10,0,0);window={};}
 }
