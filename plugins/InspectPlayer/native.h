@@ -77,7 +77,7 @@ inline Target select(Ptr local,Point mouse,float w,float h){
  });return result;
 }
 constexpr unsigned slotCount=10,capacity=32768;
-struct Item {char text[capacity];};
+struct Item {char text[capacity];unsigned baseRowPlusOne;};
 struct Gear {Item slot[slotCount];};
 inline void describe(Ptr local,Ptr item,Item& result){
  struct String{char* text;uint64_t count,capacity;char small[16];} s{};
@@ -90,14 +90,14 @@ inline void describe(Ptr local,Ptr item,Item& result){
  }
 }
 inline bool capture(Ptr local,Ptr unit,Gear& out){
- for(auto& item:out.slot)item.text[0]=0;
+ for(auto& item:out.slot){item.text[0]=0;item.baseRowPlusOne=0;}
  struct Header{unsigned signature,pad;Ptr owner,first,last;};
  Ptr inv{};Header h{};if(!read(unit+0x90,inv)||!read(inv,h)||h.signature!=0x1020304||h.owner!=unit)return false;
  Ptr p=h.first;
  for(unsigned n=0;p&&n<1024;++n){
   Unit u{};Ptr data{},parent{},next{};uint8_t slot{};
   if(!read(p,u)||u.type!=4||!read(p+16,data)||!read(data+0xa0,parent)||parent!=inv||!read(data+0x54,slot)||!read(data+0xb0,next))return false;
-  if(u.mode==1&&slot>=1&&slot<=slotCount)describe(local,p,out.slot[slot-1]);
+  if(u.mode==1&&slot>=1&&slot<=slotCount){auto& item=out.slot[slot-1];item.baseRowPlusOne=u.row+1;describe(local,p,item);}
   if(p==h.last)return true;if(p==next)return false;p=next;
  }return !p;
 }
