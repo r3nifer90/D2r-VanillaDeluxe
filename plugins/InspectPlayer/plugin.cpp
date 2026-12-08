@@ -1,7 +1,6 @@
 #include <windows.h>
 #include <D2RLPlugin/context.h>
 #include <D2RLPlugin/input.h>
-#include <D2RLPlugin/widgets.h>
 #include <D2RLPlugin/network.h>
 #include <D2RLPlugin/overlay.h>
 #include <D2RLPlugin/lifecycle_events.h>
@@ -26,7 +25,7 @@ extern "C" short GetAsyncKeyState(int);
 #include "icons.h"
 #include "surface.h"
 namespace {
-const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.3","r3ni","Point at an ally and press Ctrl+J. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
+const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.4","r3ni","Point at an ally and press Ctrl+J. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
 const InputService* input{};const NetworkService* net{};const OverlayService* overlay{};const LifecycleService* life{};
 const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandles[3]{};
 using Peer=Network::PeerHandle;
@@ -45,7 +44,7 @@ const char* caption(const native::Target& t){
  if(!t.unit.type)return "Player";
  switch(t.unit.row){case 417:return "Shadow Warrior";case 418:return "Shadow Master";default:return "Valkyrie";}
 }
-bool defaultChord=true;
+bool defaultChord=true,plainJ=false;
 const char* notice="";const char* title="";
 bool mouse(native::Point& fraction){
  auto win=GetForegroundWindow();WinPoint p{};WinRect r{};
@@ -102,17 +101,12 @@ void gameplay(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noex
  inGame=shown=pending=served=asClient=false;noticeUntil=refresh=lastPress=0;hovered={};chooser=oHeld=false;memset(peers,0,sizeof peers);
  AcquireSRWLockExclusive(&queueLock);begin=end;ReleaseSRWLockExclusive(&queueLock);
 }
-const WidgetService* widgets{};
+// Build 95032's UI-mode getter at CE500 reads one byte from this table.
 bool gamePanelOpen(){
- if(!widgets||!widgets->findPanel)return false;
- static constexpr const char* names[]={"PlayerInventoryPanel","BankPanel","HoradricCubePanel","HirelingInventoryPanel","TradePanel","VendorPanel","SkillsTreePanel","CharacterStatsPanel","QuestLogPanel","WaypointsPanel","HireMenuPanel","OptionsPanel","PausePanel","PartyPanel","MessageLogPanel","LootFilterOptionsPanel"};
- for(auto name:names){
-  Widgets::WidgetHandle h{};
-  if(widgets->findPanel(owner,name,&h)!=Widgets::Result::Success||!h)continue;
-  if(!HasWidgetServiceField(widgets,WidgetServiceGetWidgetStateFieldEnd)||!widgets->getWidgetState)return true;
-  Widgets::State state{};
-  if(widgets->getWidgetState(owner,h,&state)==Widgets::Result::Success&&state.visible)return true;
- }
+ uint8_t mode[0x25]{};
+ if(!native::read(native::base+0x2a2ada0,mode))return false;
+ constexpr unsigned modal[]={1,2,4,5,8,9,0xc,0xd,0xe,0xf,0x14,0x16,0x17,0x18,0x19,0x1a,0x1c,0x24};
+ for(unsigned id:modal)if(mode[id])return true;
  return false;
 }
 void dismiss(){shown=pending=chooser=false;target={};hovered={};noticeUntil=0;surface::hide();}
@@ -253,6 +247,7 @@ void frame(const Overlay::Frame* f){
    if(input->getBinding(owner,action,Input::BindingSlot(i),&current)==Input::Result::Success)binds[i]=current;}
  }
  defaultChord=(binds[0].key==Input::Key::J&&binds[0].modifier==Input::Modifier::Control);
+ plainJ=binds[0].key==Input::Key::J&&binds[0].modifier==Input::Modifier::None;
  for(auto b:binds){if(b.key==Input::Key::None)continue;
   bool ctrl=GetAsyncKeyState(0x11)&0x8000,shift=GetAsyncKeyState(0x10)&0x8000,alt=GetAsyncKeyState(0x12)&0x8000;
   if(ctrl==(b.modifier==Input::Modifier::Control)&&shift==(b.modifier==Input::Modifier::Shift)&&alt==(b.modifier==Input::Modifier::Alt))
@@ -324,18 +319,18 @@ void frame(const Overlay::Frame* f){
  else if(hasMouse&&hovered.ptr){
   const char* text=caption(hovered);float x=m.x*f->screenWidth+14*z,y=m.y*f->screenHeight+16*z;
   if(x+214*z>f->screenWidth)x-=228*z;if(y+29*z>f->screenHeight)y-=48*z;
-  box(*f,x,y,214*z,28*z,{.04f,.04f,.05f,.94f});const char* label=defaultChord?"[Ctrl+J]":"[Inspect]";line(*f,x+5*z,y+3*z,label,strlen(label),16*z,gold);
+  box(*f,x,y,214*z,28*z,{.04f,.04f,.05f,.94f});const char* label=defaultChord?"[Ctrl+J]":plainJ?"[J]":"[Inspect]";line(*f,x+5*z,y+3*z,label,strlen(label),16*z,gold);
   line(*f,x+78*z,y+3*z,text,strlen(text),16*z,white);
  }
  else if(now<noticeUntil)line(*f,30,80,notice,strlen(notice),18,gold);
 }
-const ThreadService* ui{};void* timer{};std::atomic<uint64_t> queuedAt{};std::atomic<bool> stopping{};
+const ThreadService* ui{};void* timer{};std::atomic<uint64_t> queuedAt{},lastUiFrame{};std::atomic<bool> stopping{};
 void pulse(const PluginContext*,void*) noexcept{
  queuedAt.store(0);if(stopping.load())return;
  auto win=GetForegroundWindow();DWORD pid{};WinRect r{};
  if(!win||!GetWindowThreadProcessId(win,&pid)||pid!=GetCurrentProcessId()||!GetClientRect(win,&r)||r.right<320||r.bottom<240){surface::hide();return;}
  Overlay::Frame f{};f.screenWidth=float(r.right);f.screenHeight=float(r.bottom);
- surface::begin();frame(&f);surface::finish(win,r.right,r.bottom);
+ surface::begin();frame(&f);if(surface::finish(win,r.right,r.bottom))lastUiFrame.store(GetTickCount64());else lastUiFrame.store(0);
 }
 void tick(void*,unsigned char){
  if(stopping.load())return;
@@ -346,7 +341,8 @@ void tick(void*,unsigned char){
 }
 void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
  // Use the ordinary renderer as well (including exclusive fullscreen).
- if(!timer)frame(f);
+ auto last=lastUiFrame.load();
+ if(!timer||!last||GetTickCount64()-last>250)frame(f);
 }
 
 }
@@ -358,7 +354,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
  if(!native::compatible()){c->LogError("Inspect: incompatible native build, expected 95032.");return false;}
  if(c->QueryService(&input)!=ServiceQueryResult::Success||c->QueryService(&net)!=ServiceQueryResult::Success||c->QueryService(&overlay)!=ServiceQueryResult::Success||c->QueryService(&life)!=ServiceQueryResult::Success)return false;
  if(!input||!net||!overlay||!life||!input->registerAction||!net->registerChannel||!net->sendToHost||!net->sendToClient||!net->connectToHost||!overlay->registerFrameCallback||!overlay->drawText||!overlay->drawFilledRectangle||!life->registerGameplayEventListener)return false;
- owner=c;if(c->QueryService(&widgets)!=ServiceQueryResult::Success)widgets=nullptr;Network::ChannelRegistration n{};n.structSize=sizeof(n);n.localChannelId=1;n.compatibilityToken=0x495350320001ULL;n.hostMessage=host;n.clientMessage=client;n.connectionState=connected;
+ owner=c;Network::ChannelRegistration n{};n.structSize=sizeof(n);n.localChannelId=1;n.compatibilityToken=0x495350320001ULL;n.hostMessage=host;n.clientMessage=client;n.connectionState=connected;
  if(net->registerChannel(c,&n,&channel)!=Network::Result::Success){c->LogError("Inspect LAN: network channel registration failed");D2RLoaderUnloadPlugin();return false;}
 
  const Lifecycle::GameplayEventKind events[] = {
@@ -384,7 +380,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
      D2RLoaderUnloadPlugin();
      return false;
  }
- stopping.store(false);queuedAt.store(0);
+ stopping.store(false);queuedAt.store(0);lastUiFrame.store(0);
  if(c->QueryService(&ui)==ServiceQueryResult::Success&&ui&&ui->runOnUiThread){
   CreateTimerQueueTimer(&timer,nullptr,tick,nullptr,100,75,0);
  }
