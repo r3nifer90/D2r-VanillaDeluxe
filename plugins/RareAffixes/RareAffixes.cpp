@@ -120,6 +120,7 @@ void RequireLevel(void* item,int level){
  memcpy(synthetic+0x24,&property,4);memcpy(synthetic+0x2c,&delta,4);memcpy(synthetic+0x30,&delta,4);
  apply(0,nullptr,item,synthetic,0,0);
 }
+#include "RollRanges.h"
 void Extend(void* item,uint8_t bank,unsigned target,bool nightmare){
  const unsigned perSide=nightmare?4:5,maxTotal=nightmare?8:10;
  unsigned np=Count(item,prefix),ns=Count(item,suffix);if(np>3||ns>3||target<4||target>maxTotal)return;
@@ -127,6 +128,7 @@ void Extend(void* item,uint8_t bank,unsigned target,bool nightmare){
  for(int i=0;i<3;++i)for(SideFn fn:{prefix,suffix}){int id=(int)fn(item,i);if(id){int g=Group(row(bank,id));if(g<0)return;entries[used++]={id,g,fn==prefix};}}
  void* data=nullptr;if(!Read(item,0x10,data))return;
  void* seed=(unsigned char*)data+4;
+ unsigned extraSlot=0;
  while(np+ns<target){
   if(np>=perSide&&ns>=perSide)break;
   bool wantPrefix=np<perSide&&(ns>=perSide||originalRandom(seed,2)!=0);bool success=false;
@@ -156,6 +158,7 @@ void Extend(void* item,uint8_t bank,unsigned target,bool nightmare){
    alignas(16) unsigned char chosen[0x8c];if(!Readable((uintptr_t)record,sizeof(chosen)))continue;memcpy(chosen,record,sizeof(chosen));
    apply(0,nullptr,item,chosen,0,0);
    RequireLevel(item,chosen[0x65]);
+   RollRanges::remember(item,bank,extraSlot++,id);
    entries[used++]={id,group,wantPrefix};
    if(repeatCandidate)repeated=true;
    if(wantPrefix)++np;else ++ns;
@@ -180,9 +183,10 @@ void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEv
  prefix=(SideFn)(base+0x36cd50);suffix=(SideFn)(base+0x36cde0);itemType=(TypeFn)(base+0x372c90);row=(RowFn)(base+0x314250);apply=(ApplyFn)(base+0x3d3670);
  if(!Readable(base+RareRva,sizeof(RareBytes))||memcmp((void*)(base+RareRva),RareBytes,sizeof(RareBytes))||!Readable(base+RandomRva,sizeof(RandomBytes))||memcmp((void*)(base+RandomRva),RandomBytes,sizeof(RandomBytes))){ctx->LogError("Rare Affixes: unsupported native game build.");return;}
  if(!ctx->InstallInlineHook(RandomRva,RandomBytes,sizeof(RandomBytes),Random,&originalRandom)||!ctx->InstallInlineHook(RareRva,RareBytes,sizeof(RareBytes),Generate,&originalRare)){ctx->LogError("Rare Affixes: native hook installation failed.");return;}
+ if(!RollRanges::start(core))ctx->LogWarn("Rare Affixes: extra roll preview unavailable for this core.");
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.3","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.4","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{
@@ -192,7 +196,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginCont
  Lifecycle::DataTablesLoadedListener listener{sizeof(listener),0,Tables,nullptr};Lifecycle::ListenerHandle handle=0;
  if(lifecycle->registerDataTablesLoadedListener(ctx,&listener,&handle)!=Lifecycle::Result::Success){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;return false;}if(!EthTooltip::start(ctx))ctx->LogWarn("Rare Affixes: ethereal set tooltip unavailable; rare generation unchanged.");return true;
 }
-extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept{EthTooltip::stop();using namespace Rare;InterlockedExchange(&active,0);if(tls!=TLS_OUT_OF_INDEXES){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;}installed=false;context=nullptr;}
+extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept{EthTooltip::stop();using namespace Rare;InterlockedExchange(&active,0);RollRanges::stop();if(tls!=TLS_OUT_OF_INDEXES){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;}installed=false;context=nullptr;}
 #ifdef RARE_FIXTURE
 extern "C" __declspec(dllexport) void RareFixtureInit(uintptr_t nativeBase,void** functions){using namespace Rare;base=nativeBase;originalRare=(RareFn)functions[0];originalRandom=(RandomFn)functions[1];prefix=(SideFn)functions[2];suffix=(SideFn)functions[3];itemType=(TypeFn)functions[4];row=(RowFn)functions[5];select=(SelectFn)functions[6];apply=(ApplyFn)functions[7];required=(RequiredFn)functions[8];tls=TlsAlloc();InterlockedExchange(&active,1);}
 extern "C" __declspec(dllexport) int RareFixtureGenerate(void* item,void* drop){return Rare::Generate(item,drop);}
@@ -200,3 +204,4 @@ extern "C" __declspec(dllexport) uint32_t RareFixtureContextSize(){return sizeof
 extern "C" __declspec(dllexport) uintptr_t RareFixtureRandom(){return (uintptr_t)Rare::Random;}
 #endif
 extern "C" BOOL WINAPI DllMain(HINSTANCE,DWORD,LPVOID){return TRUE;}
+

@@ -1,0 +1,5 @@
+LIBRARY R3niRareAffixes.dll
+EXPORTS
+ D2RLoaderGetPluginInfo
+ D2RLoaderLoadPlugin
+ D2RLoaderUnloadPlugin

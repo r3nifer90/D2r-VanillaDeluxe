@@ -1,0 +1,78 @@
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+#include <sys/mman.h>
+#include "build/windows.h"
+using B=unsigned char;
+static B source[512],target[512],schema[324],tables[0x1700],affixes[3][140],list[0x50];
+static unsigned ids[11],values[3],writes;
+static unsigned W(const B*p){unsigned v;memcpy(&v,p,4);return v;}
+static void set(B*p,unsigned v){memcpy(p,&v,4);}
+static const B* row(unsigned bank,int id){assert(bank==3&&id>0&&id<3);return affixes[id];}
+static void apply(int,void*,void* item,const void* ptr,int,int){
+ assert(item==target);auto* a=(const B*)ptr;
+ for(int i=0;i<3;i++){unsigned off=0x2c+16*i;assert(W(a+off)==W(a+off+4));values[i]+=W(a+off);}
+}
+struct TestContext { void LogWarn(const char*) const {} };
+static const TestContext* context=nullptr;
+#include "RollRanges.h"
+extern "C" int VirtualProtect(void*,size_t,DWORD,DWORD*o){*o=32;return 1;}
+extern "C" int FlushInstructionCache(void*,void*,size_t){return 1;}
+extern "C" void* GetCurrentProcess(){return nullptr;}
+extern "C" void* GetProcAddress(HMODULE,const char*){return nullptr;}
+static B* image;
+struct Entry {uint64_t key;int32_t value;int32_t unused;};
+static Entry entries[11];static std::vector<unsigned> stream;
+#define MS __attribute__((ms_abi))
+static MS B* getStat(unsigned n,unsigned id){assert(n==3&&id==255);return schema;}
+static MS B* bank(unsigned n){assert(n==3);return tables;}
+static MS void bits(void*,unsigned value,unsigned size){assert(size<=32);for(unsigned i=0;i<size;i++)stream.push_back((value>>i)&1);}
+static unsigned take(size_t&pos,unsigned n){unsigned v=0;for(unsigned i=0;i<n;i++)v|=stream.at(pos++)<<i;return v;}
+static void roundtrip(unsigned count,bool wide){
+ std::vector<B> defs(256*324);
+ memcpy(&defs[255*324],schema,324);
+ auto *defsPtr=defs.data();memcpy(tables+0x1258,&defsPtr,8);set(tables+0x1260,256);
+ for(unsigned i=0;i<count;i++)entries[i]={uint64_t(255)<<32|(i+1),int(ids[i+1]),0};
+ auto* ep=entries;memcpy(list+0x30,&ep,8);set(list+0x38,count);
+ B writer[80]={};stream.clear();
+ auto write=(bool(MS *)(unsigned,void*,void*,bool))(image+0x3cb1c0);
+ assert(write(3,list,writer,wide));assert(W(writer+32)==0);
+ size_t pos=0;unsigned restored[11]{};
+ for(unsigned i=0;i<count;i++){assert(take(pos,wide?16:9)==255);auto layer=take(pos,wide?32:4);assert(layer==i+1);restored[layer]=take(pos,16);}
+ assert(pos==stream.size());assert(!memcmp(ids,restored,sizeof ids));memcpy(ids,restored,sizeof ids);
+}
+int main(int argc,char**argv){
+ assert(argc==2);FILE*f=fopen(argv[1],"rb");assert(f);
+ image=(B*)mmap(nullptr,0x910000,7,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);assert(image!=MAP_FAILED);
+ auto section=[&](size_t addr,size_t offset,size_t n){assert(!fseek(f,offset,SEEK_SET));assert(fread(image+addr,1,n,f)==n);};
+ section(0x1000,0x400,0x539cc6);section(0x53b000,0x53a200,0x1bfa70);section(0x80e000,0x73f200,0x29a59);fclose(f);
+ *(void**)(image+0x6ff1f0)=(void*)getStat;
+ *(void**)(image+0x701e70)=(void*)bank;*(void**)(image+0x6fe610)=(void*)bits;
+ using namespace RollRanges;
+ module=image;assert(change(true));assert(!change(true));assert(change(false));assert(!change(false));
+ hooked=true;
+ getList=[](void*item,unsigned mask)->void*{assert(item==source&&mask==64);return list;};
+ writeMark=[](unsigned bank,void* l,unsigned stat,unsigned id,unsigned slot){assert(bank==3&&stat==255&&l==list);ids[slot]=id;++writes;return 1;};
+ readMark=[](unsigned bank,void* l,unsigned stat,unsigned slot){assert(bank==3&&l==list&&stat==255);return ids[slot];};
+ statRow=[](unsigned,unsigned)->const B*{return schema;};
+ bankTables=[](unsigned)->const B*{return tables;};
+ nativePreview=[](void* item,B*,void*,bool)->void*{assert(item==source);return target;};
+ source[0x1bd]=3;schema[0x15]=16;schema[0x20]=4;set(tables+0x15f0,2);
+ for(unsigned i=0;i<3;i++){set(affixes[1]+0x2c+16*i,10+i);set(affixes[1]+0x30+16*i,20+i);set(affixes[2]+0x2c+16*i,2+i);set(affixes[2]+0x30+16*i,7+i);}
+ B ctx[0x780]{};set(ctx+0x2f8,4);
+ assert(preview(source,ctx,nullptr,false)==target && values[0]==0);
+ for(unsigned i=0;i<6;i++)remember(source,3,i,i<2?1:2);
+ assert(writes==6);
+ roundtrip(6,false);roundtrip(6,true);
+ readMark=[](unsigned bank, void* list, unsigned stat, unsigned slot)->unsigned {
+     auto nativeRead=(unsigned(MS *)(unsigned,void*,unsigned,unsigned))(image+0x831dc0);
+     return nativeRead(bank,list,stat,slot);
+ };
+ preview(source,ctx,nullptr,false);assert(values[0]==28&&values[1]==34&&values[2]==40&&W(ctx+0x2f0)==18);
+ memset(values,0,sizeof values);preview(source,ctx,nullptr,true);
+ assert(values[0]==68&&values[1]==74&&values[2]==80&&W(ctx+0x2f0)==18);
+ schema[0x15]=0;remember(source,3,6,2);assert(writes==6);
+ puts("PASS native core 95032 call/restore, native compact/wide serialization with duplicate affixes, independent endpoint reconstruction, legacy fallback and uncompiled tables");
+}
