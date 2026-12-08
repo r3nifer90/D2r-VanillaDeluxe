@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <D2RLPlugin/context.h>
 #include <D2RLPlugin/input.h>
+#include <D2RLPlugin/widgets.h>
 #include <D2RLPlugin/network.h>
 #include <D2RLPlugin/overlay.h>
 #include <D2RLPlugin/lifecycle_events.h>
@@ -21,9 +22,11 @@ extern "C" void* GetForegroundWindow();
 extern "C" uint64_t GetTickCount64();
 extern "C" short GetAsyncKeyState(int);
 #endif
+#include <initializer_list>
+#include "icons.h"
 #include "surface.h"
 namespace {
-const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.2","r3ni","Point at an ally and press O. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
+const PluginInfo info{PluginInfoSize,4,"r3ni-inspect","Inspect Equipment","1.0.3","r3ni","Point at an ally and press Ctrl+J. Read-only equipped items for players and summons.",PluginFlags::Shared|PluginFlags::ModScopedOnly,{}};
 const InputService* input{};const NetworkService* net{};const OverlayService* overlay{};const LifecycleService* life{};
 const PluginContext* owner{};Input::ActionHandle action{};Network::ChannelHandle channel{};Overlay::CallbackHandle frameHandle{};Lifecycle::ListenerHandle gameHandles[3]{};
 using Peer=Network::PeerHandle;
@@ -42,6 +45,7 @@ const char* caption(const native::Target& t){
  if(!t.unit.type)return "Player";
  switch(t.unit.row){case 417:return "Shadow Warrior";case 418:return "Shadow Master";default:return "Valkyrie";}
 }
+bool defaultChord=true;
 const char* notice="";const char* title="";
 bool mouse(native::Point& fraction){
  auto win=GetForegroundWindow();WinPoint p{};WinRect r{};
@@ -98,11 +102,26 @@ void gameplay(const PluginContext*,const Lifecycle::GameplayEvent* e,void*) noex
  inGame=shown=pending=served=asClient=false;noticeUntil=refresh=lastPress=0;hovered={};chooser=oHeld=false;memset(peers,0,sizeof peers);
  AcquireSRWLockExclusive(&queueLock);begin=end;ReleaseSRWLockExclusive(&queueLock);
 }
+const WidgetService* widgets{};
+bool gamePanelOpen(){
+ if(!widgets||!widgets->findPanel)return false;
+ static constexpr const char* names[]={"PlayerInventoryPanel","BankPanel","HoradricCubePanel","HirelingInventoryPanel","TradePanel","VendorPanel","SkillsTreePanel","CharacterStatsPanel","QuestLogPanel","WaypointsPanel","HireMenuPanel","OptionsPanel","PausePanel","PartyPanel","MessageLogPanel","LootFilterOptionsPanel"};
+ for(auto name:names){
+  Widgets::WidgetHandle h{};
+  if(widgets->findPanel(owner,name,&h)!=Widgets::Result::Success||!h)continue;
+  if(!HasWidgetServiceField(widgets,WidgetServiceGetWidgetStateFieldEnd)||!widgets->getWidgetState)return true;
+  Widgets::State state{};
+  if(widgets->getWidgetState(owner,h,&state)==Widgets::Result::Success&&state.visible)return true;
+ }
+ return false;
+}
+void dismiss(){shown=pending=chooser=false;target={};hovered={};noticeUntil=0;surface::hide();}
 bool press(){
  auto now=GetTickCount64();
  if(lastPress&&now-lastPress<180)return true;
  lastPress=now;
- if(shown){shown=false;return true;}
+ if(shown){dismiss();return true;}
+ if(gamePanelOpen())return false;
  pending=mouse(clicked);return pending;
 }
 Input::ActionResult key(const PluginContext*,const Input::ActionEvent* e,void*) noexcept{
@@ -114,11 +133,11 @@ const char* labels[]={"Helm","Amulet","Armor","Main hand","Off hand","Ring","Rin
 struct Cell{int x,y;};constexpr Cell layout[]={{1,0},{2,0},{1,1},{0,1},{2,1},{0,2},{2,2},{1,2},{2,3},{0,3}};
 Overlay::Color gold{.93f,.78f,.48f,1},white{.93f,.94f,.95f,1},dim{.56f,.58f,.61f,1};
 void box(const Overlay::Frame& f,float x,float y,float w,float h,Overlay::Color color){
- if(surface::collecting){surface::bounds(int(x),int(y),int(w),int(h));return;}
+ if(surface::collecting){surface::reserve(int(x),int(y),int(w),int(h),surface::rgb(color));return;}
  Overlay::FilledRectangleRequest r{};r.structSize=sizeof r;r.canvas=f.canvas;r.rect={x,y,x+w,y+h};r.color=color;overlay->drawFilledRectangle(owner,&r);
 }
 void line(const Overlay::Frame& f,float x,float y,const char* s,unsigned n,float size,Overlay::Color color){
- if(surface::collecting){surface::add(x,y,s,n,size);return;}
+ if(surface::collecting){surface::add(x,y,s,n,size,color);return;}
  if(!n)return;Overlay::TextRequest r{};r.structSize=sizeof r;r.canvas=f.canvas;r.position={x,y};r.color=color;r.textSize=size;r.text=s;r.textLength=n;overlay->drawText(owner,&r);
 }
 unsigned markup(const unsigned char* s,unsigned n){
@@ -143,31 +162,75 @@ bool previous(const char* s,unsigned& endPos,Range& r){
  if(!endPos)return false;unsigned start=endPos;while(start&&s[start-1]!='\n')--start;
  r={start,endPos-start};endPos=start;return true;
 }
+bool itemImage(unsigned slot){
+ static unsigned ids[10],sizes[10];auto& item=panel.slot[slot];unsigned len=strlen(item.text);
+ if(ids[slot]==serial&&sizes[slot]==len)return icons::image[slot].w!=0;
+ ids[slot]=serial;sizes[slot]=len;icons::init();const char* path=nullptr;
+ unsigned pos=len;Range r{};char text[192];Overlay::Color color=gold;
+ for(unsigned i=0;i<4&&!path&&previous(item.text,pos,r);++i){
+  cleaned(item.text+r.start,r.len,text,sizeof text,color);path=icons::byName(text);
+ }
+ if(!path&&item.baseRowPlusOne){unsigned v=item.baseRowPlusOne-1;char key[16]{};unsigned i=15;
+  do{key[--i]=char('0'+v%10);v/=10;}while(v);key[--i]='@';path=icons::find(key+i);}
+ return icons::load(slot,path);
+}
 void display(const Overlay::Frame& f){
  float z=f.screenHeight/780.f;if(z>f.screenWidth/1240.f)z=f.screenWidth/1240.f;
- float left=f.screenWidth-540*z,y=f.screenHeight*.13f;native::Point m{};mouse(m);m.x*=f.screenWidth;m.y*=f.screenHeight;
- box(f,left,y,530*z,410*z,{.035f,.035f,.04f,.97f});line(f,left+15*z,y+12*z,title,strlen(title),22*z,gold);
- const char* hint=(target.unit.type==0&&nextSlot<10)?"Reading player equipment...":"Read only   /   O to close";
- line(f,left+15*z,y+42*z,hint,strlen(hint),15*z,dim);
+ float left=f.screenWidth-446*z,y=12*z;native::Point m{};mouse(m);m.x*=f.screenWidth;m.y*=f.screenHeight;
+ auto framed=[&](float x,float t,float w,float h,Overlay::Color fill){
+  box(f,x,t,w,h,{.44f,.36f,.23f,1});box(f,x+2*z,t+2*z,w-4*z,h-4*z,fill);
+ };
+ framed(left,y,438*z,398*z,{.065f,.061f,.055f,1});
+ line(f,left+12*z,y+9*z,title,strlen(title),21*z,gold);
+ const char* hint=(target.unit.type==0&&nextSlot<10)?"Reading player equipment...":(defaultChord?"Read only   /   Ctrl+J or Esc to close":"Read only   /   Esc to close");
+ line(f,left+12*z,y+36*z,hint,strlen(hint),14*z,dim);
+ float closeX=left+398*z,closeY=y+6*z;
+ framed(closeX,closeY,32*z,32*z,{.32f,.08f,.055f,1});
+ line(f,closeX+9*z,closeY+5*z,"X",1,20*z,gold);
+ if(m.x>=closeX&&m.x<closeX+32*z&&m.y>=closeY&&m.y<closeY+32*z&&(GetAsyncKeyState(1)&0x8000)){dismiss();return;}
+ // Coordinates are expressed in the same logical pixels for drawing and hit testing.
+ struct Slot{int x,y,w,h;};
+ static constexpr Slot slots[]={{160,65,94,62},{258,94,46,46},{160,133,112,131},{10,65,128,199},{307,65,121,199},{104,291,68,60},{267,291,68,60},{176,291,87,60},{339,273,89,108},{10,273,90,108}};
  int hover=-1;
  for(unsigned i=0;i<10;++i){
-  float x=left+(12+169*layout[i].x)*z,top=y+(75+80*layout[i].y)*z;
-  bool hot=m.x>=x&&m.x<x+163*z&&m.y>=top&&m.y<top+73*z;if(hot)hover=i;
-  box(f,x,top,163*z,73*z,hot?Overlay::Color{.25f,.2f,.12f,1}:Overlay::Color{.12f,.12f,.14f,1});
-  line(f,x+6*z,top+6*z,labels[i],strlen(labels[i]),14*z,dim);
-  const char* s=panel.slot[i].text;unsigned pos=strlen(s);Range r{};char text[128];Overlay::Color color=gold;
-  if(previous(s,pos,r)){unsigned n=cleaned(s+r.start,r.len,text,25,color);line(f,x+6*z,top+30*z,text,n,13*z,color);}
+  auto cell=slots[i];float x=left+cell.x*z,t=y+cell.y*z;
+  bool hot=m.x>=x&&m.x<x+cell.w*z&&m.y>=t&&m.y<t+cell.h*z;if(hot)hover=i;
+  framed(x,t,cell.w*z,cell.h*z,hot?Overlay::Color{.21f,.16f,.09f,1}:Overlay::Color{.085f,.078f,.067f,1});
+  line(f,x+5*z,t+5*z,labels[i],strlen(labels[i]),12*z,dim);
+  const char* s=panel.slot[i].text;unsigned pos=strlen(s);Range r{};char text[256];Overlay::Color color=gold;
+  if(*s&&surface::collecting&&(target.unit.type!=0||i<nextSlot)&&itemImage(i)){
+   auto& pic=icons::image[i];float availW=cell.w*z-12*z,availH=cell.h*z-22*z;
+   float ratio=availW/pic.w;if(availH/pic.h<ratio)ratio=availH/pic.h;
+   float iw=pic.w*ratio,ih=pic.h*ratio;
+   surface::picture(int(x+(cell.w*z-iw)*.5f),int(t+17*z+(availH-ih)*.5f),int(iw),int(ih),i);
+   continue;
+  }
+  if(previous(s,pos,r)){unsigned n=cleaned(s+r.start,r.len,text,sizeof text,color);
+   unsigned start=0,chunk=(cell.w-12)/9;float baseline=t+22*z;
+   while(start<n&&baseline<t+(cell.h-12)*z){unsigned end=start+chunk;if(end>n)end=n;
+    while(end>start&&end<n&&((unsigned char)text[end]&192)==128)--end;
+    if(end==start)break;line(f,x+5*z,baseline,text+start,end-start,13*z,color);start=end;baseline+=15*z;}
+  }
  }
  if(hover<0)return;const char* s=panel.slot[hover].text;if(!*s)return;
- float x=10*z,w=left-20*z,top=16*z;
- float size=16*z;unsigned chars=(unsigned)(w/(size*.68f));if(chars<12)chars=12;
+ float w=310*z,x=left-w-6*z,top=y;
+ float size=14*z;unsigned chars=(unsigned)((w-20*z)/(size*.78f));
  static int prevHover=-1;static unsigned page=0;static bool held=false;
  if(prevHover!=hover){prevHover=hover;page=0;}bool down=(GetAsyncKeyState(0x22)&0x8000)!=0,up=(GetAsyncKeyState(0x21)&0x8000)!=0;
- unsigned rows=(unsigned)((f.screenHeight-60*z)/(size*1.22f));if(!rows)return;
+ unsigned rows=unsigned(f.screenHeight*.53f/(size*1.22f));if(!rows)return;
  if(!held){if(up&&page)--page;if(down)++page;}held=up||down;
- box(f,x,top,w,f.screenHeight-32*z,{.025f,.025f,.03f,.97f});
+ unsigned total=0;unsigned scan=strlen(s);Range part{};
+ static char buf[native::capacity];
+ while(previous(s,scan,part)){Overlay::Color color=white;unsigned n=cleaned(s+part.start,part.len,buf,sizeof buf,color);unsigned i=0;
+  while(i<n){unsigned take=n-i>chars?chars:n-i;while(take&&i+take<n&&((unsigned char)buf[i+take]&0xc0)==0x80)--take;if(!take)break;i+=take;++total;}
+ }
+ if(!total)return;if(page>(total-1)/rows)page=(total-1)/rows;
+ unsigned visible=total-page*rows;if(visible>rows)visible=rows;
+ float height=(visible+(total>rows?1:0))*size*1.22f+16*z;
+ top=m.y-height*.20f;if(top<4*z)top=4*z;if(top+height>f.screenHeight)top=f.screenHeight-height;
+ framed(x,top,w,height,{.025f,.023f,.019f,1});
  unsigned pos=strlen(s),row=0;Range r{};
- static char buf[native::capacity];while(previous(s,pos,r)){
+ while(previous(s,pos,r)){
   Overlay::Color color=white;unsigned n=cleaned(s+r.start,r.len,buf,sizeof buf,color);unsigned i=0;
   while(i<n){unsigned take=n-i>chars?chars:n-i;
    while(take&&i+take<n&&((unsigned char)buf[i+take]&0xc0)==0x80)--take;
@@ -177,12 +240,24 @@ void display(const Overlay::Frame& f){
   }
  }
  if(page&&page*rows>=row)page=row?(row-1)/rows:0;
- if(row>rows){const char* help="PgUp / PgDn";line(f,x+9*z,f.screenHeight-41*z,help,strlen(help),14*z,dim);}
+ if(row>rows){const char* help="PgUp / PgDn";line(f,x+9*z,top+height-21*z,help,strlen(help),14*z,dim);}
 }
 void frame(const Overlay::Frame* f){
  if(!f||f->screenHeight<240||f->screenWidth<320)return;
  native::Point m{};bool hasMouse=mouse(m);
- bool held=(GetAsyncKeyState('O')&0x8000)!=0;
+ if((shown||chooser)&&(GetAsyncKeyState(0x1b)&0x8000)){dismiss();return;}
+ bool held=false;
+ Input::Binding binds[2]={{Input::Key::J,Input::Modifier::Control},{}};
+ if(input&&action&&HasInputServiceField(input,InputServiceRequiredSize)&&input->getBinding){
+  for(unsigned i=0;i<2;++i){Input::Binding current{};
+   if(input->getBinding(owner,action,Input::BindingSlot(i),&current)==Input::Result::Success)binds[i]=current;}
+ }
+ defaultChord=(binds[0].key==Input::Key::J&&binds[0].modifier==Input::Modifier::Control);
+ for(auto b:binds){if(b.key==Input::Key::None)continue;
+  bool ctrl=GetAsyncKeyState(0x11)&0x8000,shift=GetAsyncKeyState(0x10)&0x8000,alt=GetAsyncKeyState(0x12)&0x8000;
+  if(ctrl==(b.modifier==Input::Modifier::Control)&&shift==(b.modifier==Input::Modifier::Shift)&&alt==(b.modifier==Input::Modifier::Alt))
+   held|=(GetAsyncKeyState(int(b.key))&0x8000)!=0;
+ }
  if(held&&!oHeld&&hasMouse)press();
  oHeld=held;
  auto now=GetTickCount64();auto local=native::viewer();
@@ -203,7 +278,9 @@ void frame(const Overlay::Frame* f){
  }
  inGame=true;self=viewer.id;
 
- if(!shown&&!chooser&&now>=refresh){
+ bool blocked=gamePanelOpen();
+ if(blocked){if(shown)dismiss();hovered={};pending=chooser=false;noticeUntil=0;}
+ if(!blocked&&!shown&&!chooser&&now>=refresh){
   hovered=hasMouse?native::select(local,{m.x*f->screenWidth,m.y*f->screenHeight},f->screenWidth,f->screenHeight):native::Target{};
   refresh=now+100;
  }
@@ -224,7 +301,7 @@ void frame(const Overlay::Frame* f){
    else chooser=optionCount!=0;
   }
   shown=target.ptr!=0;
-  if(shown){++serial;nextByte=nextSlot=0;retry=0;for(auto& s:panel.slot)s.text[0]=0;
+  if(shown){++serial;nextByte=nextSlot=0;retry=0;for(auto& s:panel.slot){s.text[0]=0;s.baseRowPlusOne=0;};
    if(target.unit.type==0){title="Player equipment";}else{
     title=target.unit.row==418?"Shadow Master":target.unit.row==417?"Shadow Warrior":"Valkyrie";
     shown=native::capture(local,target.ptr,panel);notice="Equipment is unavailable.";
@@ -237,7 +314,7 @@ void frame(const Overlay::Frame* f){
  }
  if(chooser){
   box(*f,left,top,300*z,(49+28*optionCount)*z,{.04f,.04f,.05f,.97f});
-  line(*f,left+8*z,top+8*z,"Point at a target and press O",29,16*z,gold);
+  const char* hint=defaultChord?"Point at a target and press Ctrl+J":"Point at a target and press Inspect";line(*f,left+8*z,top+8*z,hint,strlen(hint),16*z,gold);
   for(unsigned i=0;i<optionCount;++i){
    float y=top+(45+28*i)*z;bool hot=hasMouse&&m.x*f->screenWidth>=left&&m.x*f->screenWidth<left+300*z&&m.y*f->screenHeight>=y&&m.y*f->screenHeight<y+28*z;
    if(hot)box(*f,left,y,300*z,28*z,{.25f,.2f,.12f,1});
@@ -246,9 +323,9 @@ void frame(const Overlay::Frame* f){
  }else if(shown)display(*f);
  else if(hasMouse&&hovered.ptr){
   const char* text=caption(hovered);float x=m.x*f->screenWidth+14*z,y=m.y*f->screenHeight+16*z;
-  if(x+178*z>f->screenWidth)x-=192*z;if(y+29*z>f->screenHeight)y-=48*z;
-  box(*f,x,y,178*z,28*z,{.04f,.04f,.05f,.94f});line(*f,x+5*z,y+3*z,"[O]",3,16*z,gold);
-  line(*f,x+38*z,y+3*z,text,strlen(text),16*z,white);
+  if(x+214*z>f->screenWidth)x-=228*z;if(y+29*z>f->screenHeight)y-=48*z;
+  box(*f,x,y,214*z,28*z,{.04f,.04f,.05f,.94f});const char* label=defaultChord?"[Ctrl+J]":"[Inspect]";line(*f,x+5*z,y+3*z,label,strlen(label),16*z,gold);
+  line(*f,x+78*z,y+3*z,text,strlen(text),16*z,white);
  }
  else if(now<noticeUntil)line(*f,30,80,notice,strlen(notice),18,gold);
 }
@@ -269,7 +346,7 @@ void tick(void*,unsigned char){
 }
 void render(const PluginContext*,const Overlay::Frame* f,void*) noexcept{
  // Use the ordinary renderer as well (including exclusive fullscreen).
- frame(f);
+ if(!timer)frame(f);
 }
 
 }
@@ -281,7 +358,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
  if(!native::compatible()){c->LogError("Inspect: incompatible native build, expected 95032.");return false;}
  if(c->QueryService(&input)!=ServiceQueryResult::Success||c->QueryService(&net)!=ServiceQueryResult::Success||c->QueryService(&overlay)!=ServiceQueryResult::Success||c->QueryService(&life)!=ServiceQueryResult::Success)return false;
  if(!input||!net||!overlay||!life||!input->registerAction||!net->registerChannel||!net->sendToHost||!net->sendToClient||!net->connectToHost||!overlay->registerFrameCallback||!overlay->drawText||!overlay->drawFilledRectangle||!life->registerGameplayEventListener)return false;
- owner=c;Network::ChannelRegistration n{};n.structSize=sizeof(n);n.localChannelId=1;n.compatibilityToken=0x495350320001ULL;n.hostMessage=host;n.clientMessage=client;n.connectionState=connected;
+ owner=c;if(c->QueryService(&widgets)!=ServiceQueryResult::Success)widgets=nullptr;Network::ChannelRegistration n{};n.structSize=sizeof(n);n.localChannelId=1;n.compatibilityToken=0x495350320001ULL;n.hostMessage=host;n.clientMessage=client;n.connectionState=connected;
  if(net->registerChannel(c,&n,&channel)!=Network::Result::Success){c->LogError("Inspect LAN: network channel registration failed");D2RLoaderUnloadPlugin();return false;}
 
  const Lifecycle::GameplayEventKind events[] = {
@@ -301,9 +378,9 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const PluginContext* c
      }
  }
  Overlay::CallbackRegistration r{};r.structSize=sizeof(r);r.phase=Overlay::Phase::AfterGameUi;r.callback=render;if(overlay->registerFrameCallback(c,&r,&frameHandle)!=Overlay::Result::Success){c->LogError("Inspect LAN: overlay registration failed");D2RLoaderUnloadPlugin();return false;}
- Input::ActionRegistration k{};k.structSize=sizeof(k);k.logicalId="inspect";k.displayName="Inspect equipped items";k.category="VanillaDeluxe";k.defaultPrimary={Input::Key::O,Input::Modifier::None};k.callback=key;
+ Input::ActionRegistration k{};k.structSize=sizeof(k);k.logicalId="viewequipment";k.displayName="Inspect equipped items";k.category="VanillaDeluxe";k.defaultPrimary={Input::Key::J,Input::Modifier::Control};k.callback=key;
  if (input->registerAction(c, &k, &action) != Input::Result::Success) {
-     c->LogError("Inspect LAN: O action registration failed");
+     c->LogError("Inspect LAN: inspect action registration failed");
      D2RLoaderUnloadPlugin();
      return false;
  }
