@@ -1,5 +1,13 @@
 # R3niSpellProcs
 
+## 0.3.13-spell
+
+Startup hotfix for D2R build 95032 and D2RLoader 1.3.1-beta. Version 0.3.12 left a 4 KiB gap before the cast state section. Windows rejected the DLL with error 193 before the loader could query the plugin manifest. The linker now places the state directly after the page-aligned code and the packer uses that same address. It validates the section layout before writing the DLL.
+
+Use the 0.3.11 baseline and the build and test commands below to produce 0.3.13. Release DLL SHA-256: `226ba9b21fee62b1a48661d56477348c635386fa4897c199bb608a5de857df75`. Apply the hotfix over the 0.3.12 On Spells package in the game directory on each installation. The replacement DLL uses the existing game tables and configuration.
+
+Verified the gap in the 0.3.12 release, added a regression for that layout, called the new binary's exported manifest accessor, and checked the loader ABI resource. The first-hit, non-player passthrough and prior projectile fixtures passed. Replaying the two Fire Walls from the captured session yielded one opportunity per wall. Windows game startup, live Sovereign and Dungeon Legends fights, and LAN gameplay still require an in-game test.
+
 ## 0.3.12-spell
 
 Build 95032 with D2RLoader 1.3.1-beta. Replaces only the synthetic attack and striking dispatch for player spells. The native weapon events still belong to D2R. The first successful monster hit of a manual spell spends that cast's opportunity before the native damage callback returns. Each equipped spell-effect layer uses the game's own chance, skill level, RNG and target. Later hits, periodic damage, automatic spell casts and their missiles cannot start another roll. Independent casts and players do not share a cooldown. Existing Multishot and Burst Shot rules keep their original native handlers. Existing INI settings apply.
