@@ -26,3 +26,25 @@ python compendium/catalog_geometry.py previous/R3niCompendiumSearch.dll mods/Van
 Install the matching archive in the game directory on each participating computer. The DLL goes in `mods/VanillaDeluxe/d2rloader/plugins/`. It requires no additional configuration. For the balance tables in the same archive, run `d2rl compile VanillaDeluxe` in the D2RLoader console.
 
 Offline validation covered the JSON records and their height strides, the unchanged executable section, the bounds of 2,483 browse cards and 1,283 search templates, the 130 distinct documented recipes, and the final ZIP. No running D2R client or LAN pair was available for visual testing.
+
+## Ancient jewel icons and Cain's Lucky Charm (2026-12-09)
+
+The six Ancient jewels use the per-unique inventory artwork registered in the
+mod's `data/hd/items/uniques.json`. Both the Jewels tab and the embedded search
+cards use those paths. The shared localized description of Cain's Lucky Charm
+contains the skill and random-affix lines.
+
+Rebuild the three-file UI archive with the same Python environment as above.
+Use the deployed balance ZIP, the current mod's HD unique asset registry, and
+a new output path.
+
+```sh
+python compendium/ancient_jewels.py VanillaDeluxe_Balans_i_Kompendium_95032_MODS.zip uniques.json VanillaDeluxe_Kompendium_Klejnoty_Starozytnych_FIX_MODS.zip
+```
+
+The input DLL digest is `5a93a3dfefbddd696a587c75221576ec4f3529c535fd7b6ee2076e523e37763e`.
+The release DLL digest is `ad6a675b66a5720cad28989528bde1dcafe8d96c3a5542f841850038375cb031`.
+Install over the balance patch on each client and restart the game.
+Offline checks compared all 25 browse cards, 1,283 search templates, the DLL
+executable section and all 13 Cain translations, and reopened the final ZIP.
+In-game rendering and LAN were not exercised.
