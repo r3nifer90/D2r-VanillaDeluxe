@@ -1,0 +1,28 @@
+# R3ni Item Compendium Search
+
+The VanillaDeluxe client plugin searches the item catalogue and displays native widgets. The v9 controller lives in `v9/Search.cpp`. The loader identifies the released binary as version 0.8.4. The catalogue revision below targets D2R build 95032 with D2RLoader 1.3.1.
+
+## Catalogue revision of 2026-12-09
+
+Browse pages and search results use the same height calculation for localized labels. The generator measures explicit and wrapped lines, reserves space for the title and icon, and places the separator below the tallest column. Where a second affix column repeats the end of the first column in all its translations, the first column uses the full width.
+
+The deployed controller contains generated search resources from earlier releases, including Adreona's Revenge. This revision updates the serialized widgets and the corresponding result strides in that released controller. Reproducing it requires the previous DLL from `VanillaDeluxe_Adreonas_Revenge_Search_FIX_MODS.zip` and the three localized string tables from the 2026-12-09 balance and compendium patch. The executable section, loader API, plugin identifier and configuration are preserved.
+
+## Reproducing the DLL
+
+Use Python 3, Pillow 13.0.0, and the DejaVu Serif font at the path specified in `compendium/catalog_geometry.py`. Use a separate output path. The generator checks the input digest and the complete set of 1,283 templates before writing the output.
+
+```sh
+python compendium/catalog_geometry.py previous/R3niCompendiumSearch.dll mods/VanillaDeluxe/VanillaDeluxe.mpq/data/local/lng/strings release/R3niCompendiumSearch.dll
+```
+
+| File | SHA-256 |
+| --- | --- |
+| Previous DLL | ae83f08d7f0153497391810d9cfc65490343bbfa523451e36f3b39c365814712 |
+| Updated DLL | 5a93a3dfefbddd696a587c75221576ec4f3529c535fd7b6ee2076e523e37763e |
+
+## Installation and verification
+
+Install the matching archive in the game directory on each participating computer. The DLL goes in `mods/VanillaDeluxe/d2rloader/plugins/`. It requires no additional configuration. For the balance tables in the same archive, run `d2rl compile VanillaDeluxe` in the D2RLoader console.
+
+Offline validation covered the JSON records and their height strides, the unchanged executable section, the bounds of 2,483 browse cards and 1,283 search templates, the 130 distinct documented recipes, and the final ZIP. No running D2R client or LAN pair was available for visual testing.
