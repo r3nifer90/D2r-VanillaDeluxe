@@ -176,8 +176,10 @@ int __fastcall Generate(void* item,void* drop){
  return result;
 }
 #include "UniqueShieldPointmods.h"
+#include "EditorItems.h"
 void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEvent*,void*) noexcept {
  if (!UniqueShields::start(ctx)) ctx->LogWarn("Rare Affixes: unique shield pointmods unavailable for this build.");
+ if (!EditorItems::start(static_cast<unsigned char*>(GetModuleHandleW(L"D2RCore.dll")), UniqueShields::nativeApply != nullptr)) ctx->LogWarn("Hero Studio: first-load item properties unavailable.");
  if(installed){InterlockedExchange(&active,1);return;}
  HMODULE core=GetModuleHandleW(L"D2RCore.dll");select=(SelectFn)GetProcAddress(core,"SelectExpansionMagicAffix");required=(RequiredFn)GetProcAddress(core,"ReadWideItemLevelRequirement");
  if(!core||!select||!required){ctx->LogError("Rare Affixes: required native item services unavailable.");return;}
@@ -188,7 +190,7 @@ void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEv
  if(!RollRanges::start(core))ctx->LogWarn("Rare Affixes: extra roll preview unavailable for this core.");
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.5","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.6","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{
@@ -198,7 +200,7 @@ extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginCont
  Lifecycle::DataTablesLoadedListener listener{sizeof(listener),0,Tables,nullptr};Lifecycle::ListenerHandle handle=0;
  if(lifecycle->registerDataTablesLoadedListener(ctx,&listener,&handle)!=Lifecycle::Result::Success){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;return false;}if(!EthTooltip::start(ctx))ctx->LogWarn("Rare Affixes: ethereal set tooltip unavailable; rare generation unchanged.");return true;
 }
-extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept{EthTooltip::stop();using namespace Rare;InterlockedExchange(&active,0);RollRanges::stop();if(tls!=TLS_OUT_OF_INDEXES){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;}installed=false;context=nullptr;}
+extern "C" __declspec(dllexport) void D2RLoaderUnloadPlugin() noexcept{EthTooltip::stop();using namespace Rare;InterlockedExchange(&active,0);EditorItems::stop();RollRanges::stop();if(tls!=TLS_OUT_OF_INDEXES){TlsFree(tls);tls=TLS_OUT_OF_INDEXES;}installed=false;context=nullptr;}
 #ifdef RARE_FIXTURE
 extern "C" __declspec(dllexport) void RareFixtureInit(uintptr_t nativeBase,void** functions){using namespace Rare;base=nativeBase;originalRare=(RareFn)functions[0];originalRandom=(RandomFn)functions[1];prefix=(SideFn)functions[2];suffix=(SideFn)functions[3];itemType=(TypeFn)functions[4];row=(RowFn)functions[5];select=(SelectFn)functions[6];apply=(ApplyFn)functions[7];required=(RequiredFn)functions[8];tls=TlsAlloc();InterlockedExchange(&active,1);}
 extern "C" __declspec(dllexport) int RareFixtureGenerate(void* item,void* drop){return Rare::Generate(item,drop);}

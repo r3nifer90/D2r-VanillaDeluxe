@@ -36,3 +36,24 @@ build/shield-test
 The shield fixture covers all 186 class/skill/rank outcomes, endpoint handling and stock property forwarding using substituted RNG and stat-write calls. Static compatibility checks cover the captured hook entry, 23 adjacent patches, three Dual Daggers slots and 149 EnemySkills checks. Runtime rendering, actual drops, LAN synchronization and combat were not tested.
 
 Release DLL SHA-256: `88e7fef75bf1dfdcf88ba61dfa1058e0f7ed2d5f15f333a935a3c28f84f0cc65`.
+
+## 0.1.6 — Hero Studio items on character load
+
+Targets VanillaDeluxe 95032 with D2RLoader 1.3.1-beta and the ABI 4 SDK. Build with the procedure above. Install the existing six-unique balance update for the shield properties. Install this DLL and the active and base itemstatcost.txt from the 0.1.4 range update on both peers. Compile the data and restart the game.
+
+The companion editor writes the real equipment base, unique or set quality, physical file index, and a pending property request in saved stat 255, layer 15. The value is 0x4000 plus the unique index or 0x6000 plus the set index. Layer 15 is separate from the rare roll markers. On the first server placement of a player's decoded item, the handler checks its table bank, schema, item quality and matching index, consumes the request, and invokes the game's property dispatcher using the item's own RNG. This can call the 0.1.5 shield handler. The normal character save carries the resulting properties into subsequent sessions. The editor must place the fresh item in the character inventory. No configuration change is needed.
+
+The placement function chains the loader's existing target and preserves its return value. The module checks the loader call site, property dispatcher and unique index accessor before installation. It logs a warning if it cannot support the build. Existing items without the request are passed through.
+
+The following checks run on an x86-64 Linux host, in addition to the serializer and shield tests above.
+
+```sh
+g++ -std=c++20 -O2 editor_items_test.cpp -o build/editor-items-test
+build/editor-items-test
+g++ -std=c++20 -O2 editor_native_test.cpp -o build/editor-native-test
+build/editor-native-test /path/to/D2RLoader-95032-text.bin
+```
+
+The first fixture covers 8192 combinations of quality and file index, repeated placement, ordinary items and invalid requests. The second executes the property dispatcher from the captured build with controlled records and property callees, checking 12 unique, two legacy set and 19 modern set descriptors. Neither fixture starts a Windows game or exercises a LAN session.
+
+Release DLL SHA-256 `5ed40f6fe49b15521285f76d459f1f8783f8931afa1b52e971db29e40e1369e0`.
