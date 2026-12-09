@@ -1,5 +1,9 @@
 # R3niSpellProcs
 
+## On Spells suffix eligibility update (95032)
+
+The twelve On Spells suffixes now roll on wands, staves and sorceress orbs. This data-only update removes magic quivers from the eligible types for both magic and rare rolls. To apply over the 0.3.13 installation, replace both expansion and base `magicsuffix.txt` tables and run `d2rl compile VanillaDeluxe` on each installation. The existing suffix indices and values are preserved.
+
 ## 0.3.13-spell
 
 Startup hotfix for D2R build 95032 and D2RLoader 1.3.1-beta. Version 0.3.12 left a 4 KiB gap before the cast state section. Windows rejected the DLL with error 193 before the loader could query the plugin manifest. The linker now places the state directly after the page-aligned code and the packer uses that same address. It validates the section layout before writing the DLL.

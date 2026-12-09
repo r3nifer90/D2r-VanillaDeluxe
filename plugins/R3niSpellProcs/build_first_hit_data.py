@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import sys
 
 DATA='mods/VanillaDeluxe/VanillaDeluxe.mpq/data/'
-TYPES=['wand','staf','orb','Marr']
+TYPES=['wand','staf','orb']
 STAT='vd_skillonspellhit'
 PROPERTY='vd-spell-hit'
 DESC='vd_first_spell_hit'
