@@ -29,6 +29,9 @@ def check(patch, others):
             conflicts.append(f"{label} at {span.start:#x}..{span.stop-1:#x}")
     for start in DAGGER_SLOTS:
         check_range("Dual Daggers", range(start, start + 14))
+    # Amazon Jab Tempo has an 84-byte routine preceding the end of this
+    # shared padding range. A previous staffmod release claimed its first word.
+    check_range("Amazon Jab Tempo", range(0xA169A0, 0xA169A0 + 84))
     for other in others:
         for span in ranges(other):
             check_range(other.name, span)

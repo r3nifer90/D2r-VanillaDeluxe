@@ -557,6 +557,114 @@
     },
     {
       "op": "write-u32",
+      "rva": "0x3ed5a0",
+      "value": "0x7560fb83",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5a4",
+      "value": "0xe1894c4a",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5a8",
+      "value": "0x000033ba",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5ac",
+      "value": "0x62dee800",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5b0",
+      "value": "0xc085fff8",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5b4",
+      "value": "0xf9e92575",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5b8",
+      "value": "0x85000001",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5d0",
+      "value": "0x0f05f883",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5d4",
+      "value": "0x19ded085",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5d8",
+      "value": "0x410aeb00",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5dc",
+      "value": "0x0f04ff83",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5e0",
+      "value": "0x19df9e85",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5e4",
+      "value": "0x00bdbb00",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5e8",
+      "value": "0xc5e90000",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5ec",
+      "value": "0x4c0019de",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5f0",
+      "value": "0x89e8e189",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5f4",
+      "value": "0xe9fff7f6",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed5f8",
+      "value": "0x0019dea0",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
       "rva": "0x3ed640",
       "value": "0x3944c6ff",
       "expected": "CC CC CC CC"
@@ -576,37 +684,37 @@
     {
       "op": "write-u32",
       "rva": "0x3ed64c",
-      "value": "0xe9482444",
+      "value": "0x83482444",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed650",
-      "value": "0x00000160",
+      "value": "0x497460f8",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed654",
-      "value": "0x7424f883",
+      "value": "0x747ef883",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed658",
-      "value": "0x42f88317",
+      "value": "0x24f8831e",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed65c",
-      "value": "0xdce7850f",
+      "value": "0xf8830c74",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed660",
-      "value": "0xfe810019",
+      "value": "0xb85d7542",
       "expected": "CC CC CC CC"
     },
     {
@@ -618,127 +726,127 @@
     {
       "op": "write-u32",
       "rva": "0x3ed668",
-      "value": "0xdcdb8d0f",
+      "value": "0x4ab805eb",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed66c",
-      "value": "0x1ceb0019",
+      "value": "0x39000002",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed670",
-      "value": "0x024afe81",
+      "value": "0x894d7dc6",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed674",
-      "value": "0x8f0f0000",
+      "value": "0x8144ebc6",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed678",
-      "value": "0x0019dccd",
+      "value": "0x0000aefe",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed67c",
-      "value": "0xdcc7840f",
+      "value": "0x81177e00",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed680",
-      "value": "0x4abe0019",
+      "value": "0x0000affe",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed684",
-      "value": "0xe9000002",
+      "value": "0x81347400",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed688",
-      "value": "0x0019db04",
+      "value": "0x000246fe",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed68c",
-      "value": "0x000249be",
+      "value": "0xbe317f00",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed690",
-      "value": "0xdafae900",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed694",
-      "value": "0xfe810019",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed698",
-      "value": "0x000000ae",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed69c",
-      "value": "0xfe81227e",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed6a0",
-      "value": "0x000000af",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed6a4",
-      "value": "0xdae6840f",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed6a8",
-      "value": "0xfe810019",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0x3ed6ac",
       "value": "0x00000246",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
+      "rva": "0x3ed694",
+      "value": "0xaebe25eb",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed698",
+      "value": "0xeb000000",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed69c",
+      "value": "0xbdfe811e",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed6a0",
+      "value": "0x7f000000",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed6a4",
+      "value": "0xe1894c1b",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed6a8",
+      "value": "0x000018ba",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
+      "rva": "0x3ed6ac",
+      "value": "0x61dee800",
+      "expected": "CC CC CC CC"
+    },
+    {
+      "op": "write-u32",
       "rva": "0x3ed6b0",
-      "value": "0xdc938f0f",
+      "value": "0xc085fff8",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed6b4",
-      "value": "0x46be0019",
+      "value": "0xbdbe0a74",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed6b8",
-      "value": "0xe9000002",
+      "value": "0xe9000000",
       "expected": "CC CC CC CC"
     },
     {
@@ -750,19 +858,19 @@
     {
       "op": "write-u32",
       "rva": "0x3ed6c0",
-      "value": "0x0000aebe",
+      "value": "0x19dc84e9",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed6c4",
-      "value": "0xdac6e900",
+      "value": "0x90909000",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed6c8",
-      "value": "0x81660019",
+      "value": "0x81669090",
       "expected": "CC CC CC CC"
     },
     {
@@ -1116,91 +1224,91 @@
     {
       "op": "write-u32",
       "rva": "0x3ed7b4",
-      "value": "0x7560f883",
+      "value": "0x04ff8341",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7b8",
-      "value": "0xbdfe8128",
+      "value": "0xfe31850f",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7bc",
-      "value": "0x7f000000",
+      "value": "0x894cffff",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7c0",
-      "value": "0xe1894c1b",
+      "value": "0x0018bae1",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7c4",
-      "value": "0x000018ba",
+      "value": "0xc5e80000",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7c8",
-      "value": "0x60c2e800",
+      "value": "0x85fff860",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7cc",
-      "value": "0xc085fff8",
+      "value": "0x1c840fc0",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7d0",
-      "value": "0xbdbe0a74",
+      "value": "0x4cfffffe",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7d4",
-      "value": "0xe9000000",
+      "value": "0xa5e8e189",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7d8",
-      "value": "0x0019d9b4",
+      "value": "0x48fff7f4",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7dc",
-      "value": "0x19db68e9",
+      "value": "0x06bac189",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7e0",
-      "value": "0x7ef88300",
+      "value": "0xe8000000",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7e4",
-      "value": "0xfeac840f",
+      "value": "0xffd66318",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7e8",
-      "value": "0x65e9ffff",
+      "value": "0xfffde3e9",
       "expected": "CC CC CC CC"
     },
     {
       "op": "write-u32",
       "rva": "0x3ed7ec",
-      "value": "0xccfffffe",
+      "value": "0xccffffff",
       "expected": "CC CC CC CC"
     },
     {
@@ -1254,13 +1362,13 @@
     {
       "op": "write-u32",
       "rva": "0x58b494",
-      "value": "0x48b507e9",
+      "value": "0xe62107e9",
       "expected": "49 8B CC E8"
     },
     {
       "op": "write-u32",
       "rva": "0x58b498",
-      "value": "0x90909000",
+      "value": "0x909090ff",
       "expected": "E4 17 DE FF"
     },
     {
@@ -1280,174 +1388,6 @@
       "rva": "0x58b69e",
       "value": "0xffe62028",
       "expected": "5E C5 D6 FF"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169a0",
-      "value": "0x7560fb83",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169a4",
-      "value": "0xe1894c5c",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169a8",
-      "value": "0x000033ba",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169ac",
-      "value": "0xcedee800",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169b0",
-      "value": "0xc085ff95",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169b4",
-      "value": "0x83410c74",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169b8",
-      "value": "0x850f04ff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169bc",
-      "value": "0xffb74bc3",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169c0",
-      "value": "0x834135eb",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169c4",
-      "value": "0x397504ff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169c8",
-      "value": "0xbae1894c",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169cc",
-      "value": "0x00000018",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169d0",
-      "value": "0x95cebbe8",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169d4",
-      "value": "0x74c085ff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169d8",
-      "value": "0xe1894c28",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169dc",
-      "value": "0x95629fe8",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169e0",
-      "value": "0xc18948ff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169e4",
-      "value": "0x000006ba",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169e8",
-      "value": "0xd112e800",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169ec",
-      "value": "0xf883ff73",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169f0",
-      "value": "0xb2850f05",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169f4",
-      "value": "0xbbffb74a",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169f8",
-      "value": "0x000000bd",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa169fc",
-      "value": "0xb74ab3e9",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa16a00",
-      "value": "0xe1894cff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa16a04",
-      "value": "0x956277e8",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa16a08",
-      "value": "0x4a8ee9ff",
-      "expected": "CC CC CC CC"
-    },
-    {
-      "op": "write-u32",
-      "rva": "0xa16a0c",
-      "value": "0xccccffb7",
-      "expected": "CC CC CC CC"
     }
   ]
 }
