@@ -48,3 +48,13 @@ Install over the balance patch on each client and restart the game.
 Offline checks compared all 25 browse cards, 1,283 search templates, the DLL
 executable section and all 13 Cain translations, and reopened the final ZIP.
 In-game rendering and LAN were not exercised.
+
+## Six unique skill-bonus cards (build 95032)
+
+The skill-bonus update extends the Ancient jewel release. Six embedded search cards and their twelve browse entries receive space for the new affix line. Search identities, card strides and the executable code stay the same. The generator sizes the field using all thirteen localizations and checks clearance above each separator.
+
+```sh
+python compendium/skill_bonus_geometry.py previous/R3niCompendiumSearch.dll updated/ui.json R3niCompendiumSearch.dll
+```
+
+Install the balance ZIP on both peers. It includes the corresponding localized strings and browse layouts. Release DLL SHA-256: `5ba999467c6cec52142c6335530d4ca7fca2c4a02c6d6521caca0248dd91b13f`. The package was checked offline.

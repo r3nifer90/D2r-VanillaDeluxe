@@ -19,3 +19,20 @@ From the plugin directory run python package.py PATH/TO/VanillaDeluxe.mpq/data/g
 Run g++ -std=c++20 -O2 test.cpp -o build/test on x86-64 Linux and then build/test /path/to/D2RCore.dll. The test runs the build's native item stat serializer in compact and wide mode and the native list reader, checks identical affixes in separate slots, previews the minimum and maximum of three properties, verifies a legacy item and a missing schema, and applies and restores the two call redirects on a copy of the core. The item store and rendering calls in this fixture are substitutes. The Windows client and LAN session were not run.
 
 Release DLL SHA-256: 9475c3f4ba8775d471273e5f1033db0589301c0ef827c8ca55dbfb782ce864c7.
+
+## 0.1.5 — Boneflame and Herald of Zakarum
+
+On build 95032 and D2RLoader 1.3.1-beta, the mod's two shield properties use the existing item RNG to select a skill and then a rank from 1 to 3. Native property function 12 accepts a continuous skill-ID range and a fixed rank. The plugin extends it only for item_singleskill (stat 107) tagged with val1 31066 or 31096. The two properties use parameter 1 and bounds 66–95 or 96–125. Each pool contains the original thirty skills and one extra skill (Venomous Vipers 585 or Shield Throw 189). A single ordinary class-skill stat is then written to the new item. Existing saves require no migration. Unmarked function-12 properties use the original handler. The installer uses the existing ABI 4 hook API and checks the entry bytes at RVA 0x3cca50.
+
+Use the build instructions above. For this release install the six-unique balance ZIP, containing both versions of properties.txt and uniqueitems.txt, on both peers. Compile the mod data on each peer. The package.py helper above targets only the older 0.1.4 data change.
+
+Run the existing native serializer test plus the shield routing test on x86-64 Linux:
+
+```sh
+g++ -std=c++20 -O2 unique_shield_test.cpp -o build/shield-test
+build/shield-test
+```
+
+The shield fixture covers all 186 class/skill/rank outcomes, endpoint handling and stock property forwarding using substituted RNG and stat-write calls. Static compatibility checks cover the captured hook entry, 23 adjacent patches, three Dual Daggers slots and 149 EnemySkills checks. Runtime rendering, actual drops, LAN synchronization and combat were not tested.
+
+Release DLL SHA-256: `88e7fef75bf1dfdcf88ba61dfa1058e0f7ed2d5f15f333a935a3c28f84f0cc65`.

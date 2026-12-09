@@ -175,7 +175,9 @@ int __fastcall Generate(void* item,void* drop){
  if(result&&scope.target){Error keep;Extend(item,bank,scope.target,scope.nightmare);}
  return result;
 }
+#include "UniqueShieldPointmods.h"
 void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEvent*,void*) noexcept {
+ if (!UniqueShields::start(ctx)) ctx->LogWarn("Rare Affixes: unique shield pointmods unavailable for this build.");
  if(installed){InterlockedExchange(&active,1);return;}
  HMODULE core=GetModuleHandleW(L"D2RCore.dll");select=(SelectFn)GetProcAddress(core,"SelectExpansionMagicAffix");required=(RequiredFn)GetProcAddress(core,"ReadWideItemLevelRequirement");
  if(!core||!select||!required){ctx->LogError("Rare Affixes: required native item services unavailable.");return;}
@@ -186,7 +188,7 @@ void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEv
  if(!RollRanges::start(core))ctx->LogWarn("Rare Affixes: extra roll preview unavailable for this core.");
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.4","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.5","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{
