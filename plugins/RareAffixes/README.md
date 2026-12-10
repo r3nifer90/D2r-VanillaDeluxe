@@ -57,3 +57,11 @@ build/editor-native-test /path/to/D2RLoader-95032-text.bin
 The first fixture covers 8192 combinations of quality and file index, repeated placement, ordinary items and invalid requests. The second executes the property dispatcher from the captured build with controlled records and property callees, checking 12 unique, two legacy set and 19 modern set descriptors. Neither fixture starts a Windows game or exercises a LAN session.
 
 Release DLL SHA-256 `5ed40f6fe49b15521285f76d459f1f8783f8931afa1b52e971db29e40e1369e0`.
+
+## 0.1.7 — Legacy rare item Ctrl preview
+
+For an unmarked rare, the preview now reads the permanent magic stats and restores missing layers to the temporary item. This preserves the saved trigger skill, level and chance. A single-element resistance or poison-length reduction outside its recorded affix bounds uses the saved total when the original range cannot be recovered. The known ranges on marked rares retain the existing reconstruction path. This build requires only replacing the plugin DLL on each peer.
+
+The regression fixture uses the decoded Plague Crest stats (fire resistance 74, poison length reduction 25 and 5% level 49 Nova when struck), checks the native range descriptor inputs and retains a control Ruby roll within 31–40. The range, native core, shield and editor fixtures passed. In-game rendering and LAN were not exercised.
+
+DLL SHA-256: ff1c7ea57f3984bdb788adb72b1e614feba2fe8b209e5d3f2a0273dd9c9bcc67

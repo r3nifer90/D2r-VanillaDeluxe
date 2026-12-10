@@ -34,6 +34,93 @@ void remember(void* item, unsigned bank, unsigned slot, unsigned id) {
     if (void* list = getList(item, 0x40))
         writeMark(bank, list, Marker, id, slot + 1);
 }
+// Older rares can have permanent stats without a saved extra affix ID.
+struct SavedStat { uint64_t key; int value; int reserved; };
+struct Property { int code, param, low, high; };
+void restoreLegacy(unsigned bank, void* list, void* temp, unsigned char* context) {
+    const SavedStat* entries;
+    size_t length, count;
+    memcpy(&entries, static_cast<unsigned char*>(list) + 0x30, sizeof entries);
+    memcpy(&length, static_cast<unsigned char*>(list) + 0x38, sizeof length);
+    memcpy(&count, context + 0x2f0, sizeof count);
+    if (!entries || !length || length > 4096 || count > 47) return;
+    void* target = getList(temp, 0x40);
+    if (!target || target == list) return;
+    for (size_t i = 0; i < length; ++i) {
+        const auto entry = entries[i];
+        unsigned stat = unsigned(entry.key >> 32), layer = unsigned(entry.key);
+        if (stat == Marker || !entry.value) continue;
+        unsigned current = readMark(bank, target, stat, layer);
+        // Keep the native range for each known affix. For orphaned stats
+        // the saved value is the only generally reproducible endpoint.
+        if (!current) writeMark(bank, target, stat, unsigned(entry.value), layer);
+        if (!current && (stat == 195 || stat == 198 || stat == 201)) {
+            int code = stat == 195 ? 126 : stat == 198 ? 127 : 128;
+            int skill = int(layer >> 6), level = int(layer & 63);
+            bool described = false;
+            for (size_t j = 0; j < count; ++j) {
+                Property prop;
+                memcpy(&prop, context + 16*j, sizeof prop);
+                if (prop.code == code && prop.param == skill) described = true;
+            }
+            if (!described && count < 47) {
+                Property prop{code, skill, entry.value, level};
+                memcpy(context + 16*count++, &prop, sizeof prop);
+                memcpy(context + 0x2f0, &count, sizeof count);
+            }
+            continue;
+        }
+        int property = -1;
+        switch (stat) {
+            case 39: property = 31; break;
+            case 41: property = 33; break;
+            case 43: property = 35; break;
+            case 45: property = 39; break;
+            case 110: property = 88; break;
+            default: continue;
+        }
+        if (layer || entry.value <= 0) continue;
+        int64_t totalLow = 0, totalHigh = 0;
+        size_t first = count;
+        for (size_t j = 0; j < count; ++j) {
+            Property prop;
+            memcpy(&prop, context + 16*j, sizeof prop);
+            if (prop.code != property) continue;
+            if (first == count) first = j;
+            totalLow += prop.low;
+            totalHigh += prop.high;
+        }
+        if (first != count && entry.value >= totalLow && entry.value <= totalHigh) continue;
+        // A mixed resistance (e.g. all-res + fire) also has other native
+        // descriptors. Preserve those ranges if they already account for it.
+        bool combined = false;
+        if (stat != 110) {
+            for (size_t j = 0; j < count; ++j) {
+                Property prop;
+                memcpy(&prop, context + 16*j, sizeof prop);
+                if (prop.code == 41) combined = true; // res-all
+            }
+        }
+        if (combined || (first == count && current)) continue;
+        if (first == count && count == 47) continue;
+        // Collapse same-stat descriptors to the observed total when the
+        // affix identity needed to recover an exact range is unavailable.
+        for (size_t j = first; j < count; ++j) {
+            Property prop;
+            memcpy(&prop, context + 16*j, sizeof prop);
+            if (prop.code == property) {
+                prop.low = prop.high = j == first ? entry.value : 0;
+                memcpy(context + 16*j, &prop, sizeof prop);
+            }
+        }
+        if (first == count) {
+            Property prop{property, 0, entry.value, entry.value};
+            memcpy(context + 16*count++, &prop, sizeof prop);
+            memcpy(context + 0x2f0, &count, sizeof count);
+        }
+        if (current) writeMark(bank, target, stat, unsigned(entry.value), layer);
+    }
+}
 void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
     void* temp = nativePreview(source, context, owner, maximum);
     if (!temp || temp == source || !source || !context) return temp;
@@ -41,9 +128,13 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
     memcpy(&quality, context + 0x2f8, sizeof quality);
     if (quality != 4) return temp; // D2RCore's native rare preview category
     unsigned bank = static_cast<unsigned char*>(source)[0x1bd];
-    if (bank < 2 || bank > 3 || !validSchema(bank)) return temp;
+    if (bank < 2 || bank > 3) return temp;
     void* list = getList(source, 0x40);
     if (!list) return temp;
+    if (!validSchema(bank) || !readMark(bank, list, Marker, 1)) {
+        if (!maximum) restoreLegacy(bank, list, temp, context);
+        return temp;
+    }
     const auto* tables = bankTables(bank);
     if (!tables) return temp;
     size_t affixCount;

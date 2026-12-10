@@ -190,7 +190,7 @@ void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEv
  if(!RollRanges::start(core))ctx->LogWarn("Rare Affixes: extra roll preview unavailable for this core.");
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.6","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.7","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{

@@ -73,6 +73,28 @@ int main(int argc,char**argv){
  preview(source,ctx,nullptr,false);assert(values[0]==28&&values[1]==34&&values[2]==40&&W(ctx+0x2f0)==18);
  memset(values,0,sizeof values);preview(source,ctx,nullptr,true);
  assert(values[0]==68&&values[1]==74&&values[2]==80&&W(ctx+0x2f0)==18);
+ // Plague Crest, ilvl 95: Ruby is recorded, the proc, poison-length
+ // reduction and additional fire resistance survive only as final values.
+ static B previewList[0x50];
+ static unsigned fire, poison, nova;
+ Entry saved[]={{uint64_t(39)<<32,74,0},{uint64_t(110)<<32,25,0},{uint64_t(201)<<32|3121,5,0}};
+ Entry* sp=saved;memcpy(list+0x30,&sp,8);set(list+0x38,3);
+ getList=[](void* item,unsigned mask)->void*{assert(mask==64);return item==source?list:previewList;};
+ readMark=[](unsigned,void* l,unsigned stat,unsigned layer)->unsigned{
+    if(l==list){assert(stat==255);return 0;}
+    return stat==39?fire:stat==110?poison:stat==201&&layer==3121?nova:0;
+ };
+ writeMark=[](unsigned,void* l,unsigned stat,unsigned val,unsigned layer){
+    assert(l==previewList);
+    if(stat==39)fire=val;else if(stat==110)poison=val;else{assert(stat==201&&layer==3121);nova=val;}return 1;
+ };
+ memset(ctx,0,sizeof ctx);set(ctx+0x2f8,4);set(ctx+0x2f0,1);
+ Property ruby{31,0,31,40};memcpy(ctx,&ruby,16);fire=31;
+ preview(source,ctx,nullptr,false);
+ assert(fire==74&&poison==25&&nova==5&&W(ctx+0x2f0)==3);
+ assert(W(ctx+8)==74&&W(ctx+12)==74&&W(ctx+16)==88&&W(ctx+32)==128&&W(ctx+36)==48&&W(ctx+40)==5&&W(ctx+44)==49);
+ saved[0].value=37;fire=31;memcpy(ctx,&ruby,16);
+ preview(source,ctx,nullptr,false);assert(fire==31&&W(ctx+12)==40&&W(ctx+0x2f0)==3);
  schema[0x15]=0;remember(source,3,6,2);assert(writes==6);
  puts("PASS native core 95032 call/restore, native compact/wide serialization with duplicate affixes, independent endpoint reconstruction, legacy fallback and uncompiled tables");
 }
