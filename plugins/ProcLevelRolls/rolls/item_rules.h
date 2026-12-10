@@ -4,6 +4,9 @@
 namespace PLR {
 struct ItemRule {const char* name; const char* alias; int32_t skill,stat; Range level,chance;};
 inline constexpr ItemRule ItemRules[]={
+    {"Magefist","R3MCU0105",47,304,{15,20},{8,8}},
+    {"R3ABU0105","R3ABU0105",47,304,{15,20},{8,8}},
+    {"Eye of the Allfather","Eye of the Allfather",499,304,{45,50},{20,20}},
     {"R3EHU001","R3EHU001",240,198,{35,35},{12,12}},
     {"R3EPU001","R3MCU1846",240,195,{40,50},{8,8}},
     {"R3EPU002","R3MCU1847",398,198,{40,50},{8,8}},

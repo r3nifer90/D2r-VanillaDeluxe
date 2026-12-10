@@ -108,8 +108,13 @@ bool Parse(const wchar_t* text,uint32_t& result) noexcept {
 bool ReadConfig() noexcept {
     wchar_t path[1024]={};if(!ctx->pluginDirectory)return false;
     uint32_t n=0;while(ctx->pluginDirectory[n]&&n<950){path[n]=ctx->pluginDirectory[n];++n;}if(n==950)return false;
-    constexpr wchar_t tail[]=L"\\ProcLevelRolls.ini";for(uint32_t i=0;i<sizeof(tail)/sizeof(wchar_t);++i)path[n+i]=tail[i];
-    if(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES)return false;
+    constexpr wchar_t config[]=L"\\..\\configs\\ProcLevelRolls.ini";
+    constexpr wchar_t legacy[]=L"\\ProcLevelRolls.ini";
+    for(size_t i=0;i<sizeof(config)/sizeof(wchar_t);++i)path[n+i]=config[i];
+    if(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES){
+        for(size_t i=0;i<sizeof(legacy)/sizeof(wchar_t);++i)path[n+i]=legacy[i];
+        if(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES)return false;
+    }
     struct Entry {const wchar_t* section;const wchar_t* key;uint32_t* value;uint32_t min,max;};
     Entry values[]={
         {L"plugin",L"enabled",&cfg.enabled,0,1},{L"plugin",L"log_rolls",&cfg.logRolls,0,1},{L"plugin",L"roll_salt",&cfg.salt,0,0xffffffffU},
@@ -284,9 +289,10 @@ bool Select(const uint8_t* bankPtr,void* unit,void* item,const Property* p,int32
     if(!Read(coreBase+0x7df084,thread)||!thread||thread!=GetCurrentThreadId()||!Read(reinterpret_cast<uintptr_t>(bankPtr),bank)||bank<1||bank>3)return false;
     const uintptr_t tls=NativeTls();if(!tls||!Read(tls+0x1930,codec)||codec)return false;
     if(!Read(reinterpret_cast<uintptr_t>(item),type)||type!=4||!Read(reinterpret_cast<uintptr_t>(item)+0x1bd,itemBank)||itemBank!=bank||!Read(reinterpret_cast<uintptr_t>(item)+0x10,data)||!data||!Readable(reinterpret_cast<uintptr_t>(p),sizeof(Property)))return false;
-    if(stat!=195&&stat!=196&&stat!=197&&stat!=198&&stat!=199&&stat!=201)return false;
+    if(stat!=195&&stat!=196&&stat!=197&&stat!=198&&stat!=199&&stat!=201&&stat!=304)return false;
     if(p->skill<0||p->skill>=static_cast<int32_t>(MaxSkills))return false;
     quality=static_cast<uint32_t>(getQuality(item));
+    if(stat==304&&quality!=7)return false;
     if(fromUnit&&quality!=2&&quality!=3)return false;
     uint32_t itemFlags=0;
     const bool runeword=(quality==2||quality==3)&&cfg.runewords&&Read(data+0x18,itemFlags)&&(itemFlags&0x04000000);
@@ -343,11 +349,11 @@ int32_t __fastcall Hook(const uint8_t* bank,void* unit,void* item,const Property
     return original(bank,unit,item,&rolled,replace,stat,state,flags);
 }
 ConsoleCommandResult Status(D2R::Game::Client*,const ConsoleCommandContext*,void*) noexcept {
-    Text t;t.Add("Proc Level Rolls 0.1.14-alias-names; hook=");t.Num(installed);
+    Text t;t.Add("Proc Level Rolls 0.1.15-spell-items; hook=");t.Num(installed);
     if(ctx&&ctx->GetApi())ctx->LogInfo(t.s);
     return ConsoleCommandResult::Handled;
 }
-const PluginInfo info={sizeof(PluginInfo),4,"vanilla-proc-level-rolls","Vanilla Deluxe Proc Level Rolls","0.1.14-alias-names","r3ni","One-time item proc rolls including Terror charm levels 40-50; no runtime diagnostic output.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"vanilla-proc-level-rolls","Vanilla Deluxe Proc Level Rolls","0.1.15-spell-items","r3ni","One-time item proc rolls including Terror charm levels 40-50; no runtime diagnostic output.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 void Cleanup() noexcept {
     InterlockedExchange(&active,0);InterlockedExchange(&difficulty,-1);InterlockedExchange64(&session,0);
 
@@ -360,7 +366,7 @@ void Cleanup() noexcept {
 bool Load(const PluginContext* context) noexcept {
     if(!HasContext(context)||!context->GetApi())return false;
     ctx=context;
-    Log("Proc Level Rolls 0.1.14-alias-names: starting.");
+    Log("Proc Level Rolls 0.1.15-spell-items: starting.");
     if(ctx->loadScope!=LoadScope::Mod||!Equal(ctx->activeMod,"VanillaDeluxe")){Log("Requires mods/VanillaDeluxe/d2rloader/plugins.",true);return false;}
     if(!ReadConfig()){Log("Missing/invalid ProcLevelRolls.ini. Level ranges must be 1..63 and min <= max.",true);return false;}
     if(!cfg.enabled){Log("DISABLED: enabled=0.");return true;}
