@@ -1,0 +1,17 @@
+SECTIONS { . = 0x2c000; .text : { *(.text) } }
+register_hook = 0x2dc0;
+load_failure = 0xb5f4;
+load_resume = 0xb5bd;
+enabled_flag = 0x27000;
+unit_room = 0x27148;
+room_level = 0x27158;
+unit_id = 0x9de0;
+route_lock = 0x279e8;
+lock_shared = 0xe018;
+unlock_shared = 0xe008;
+current_game = 0x27a10;
+current_epoch = 0x27a08;
+travellers = 0x13000;
+travellers_end = 0x16000;
+portal_resume = 0x8723;
+portal_mismatch = 0x8780;
