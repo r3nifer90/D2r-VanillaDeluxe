@@ -65,3 +65,9 @@ For an unmarked rare, the preview now reads the permanent magic stats and restor
 The regression fixture uses the decoded Plague Crest stats (fire resistance 74, poison length reduction 25 and 5% level 49 Nova when struck), checks the native range descriptor inputs and retains a control Ruby roll within 31–40. The range, native core, shield and editor fixtures passed. In-game rendering and LAN were not exercised.
 
 DLL SHA-256: ff1c7ea57f3984bdb788adb72b1e614feba2fe8b209e5d3f2a0273dd9c9bcc67
+
+## 0.1.8 — Initialize the rare tooltip independently
+
+The data-tables callback initializes roll previews before checking the drop generator and its game-code contracts. On subsequent callbacks the preview can retry even if the generator is already installed. The preview uses the same item-bank service, affix table and property dispatcher as the native range builder. Legacy items use their permanent saved stats when no extra affix identity survived. Install only the replacement DLL on each peer and restart.
+
+The build-95032 fixture initializes and removes the preview through the core service slots with the drop generator absent. It exercises marker serialization, repeated affixes, the legacy Plague Crest stats and selection of the tooltip bank independently of the server-side generation filter. The editor and shield regression fixtures passed. In-game rendering and LAN were not exercised. Release DLL SHA-256: eb152e8544b9a2ef76e354bd959dd05eda56d1252ab703d1a2eea63babcf3c63.

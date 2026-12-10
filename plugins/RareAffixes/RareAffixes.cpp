@@ -178,19 +178,20 @@ int __fastcall Generate(void* item,void* drop){
 #include "UniqueShieldPointmods.h"
 #include "EditorItems.h"
 void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEvent*,void*) noexcept {
+ HMODULE core=GetModuleHandleW(L"D2RCore.dll");
+ if (!RollRanges::start(core)) ctx->LogWarn("Rare Affixes: roll preview unavailable for this core.");
  if (!UniqueShields::start(ctx)) ctx->LogWarn("Rare Affixes: unique shield pointmods unavailable for this build.");
  if (!EditorItems::start(static_cast<unsigned char*>(GetModuleHandleW(L"D2RCore.dll")), UniqueShields::nativeApply != nullptr)) ctx->LogWarn("Hero Studio: first-load item properties unavailable.");
  if(installed){InterlockedExchange(&active,1);return;}
- HMODULE core=GetModuleHandleW(L"D2RCore.dll");select=(SelectFn)GetProcAddress(core,"SelectExpansionMagicAffix");required=(RequiredFn)GetProcAddress(core,"ReadWideItemLevelRequirement");
+ select=(SelectFn)GetProcAddress(core,"SelectExpansionMagicAffix");required=(RequiredFn)GetProcAddress(core,"ReadWideItemLevelRequirement");
  if(!core||!select||!required){ctx->LogError("Rare Affixes: required native item services unavailable.");return;}
  for(const auto& c:Contracts)if(!Readable(base+c.rva,24)||memcmp((void*)(base+c.rva),c.bytes,24)){ctx->LogError("Rare Affixes: native item contract mismatch.");return;}
  prefix=(SideFn)(base+0x36cd50);suffix=(SideFn)(base+0x36cde0);itemType=(TypeFn)(base+0x372c90);row=(RowFn)(base+0x314250);apply=(ApplyFn)(base+0x3d3670);
  if(!Readable(base+RareRva,sizeof(RareBytes))||memcmp((void*)(base+RareRva),RareBytes,sizeof(RareBytes))||!Readable(base+RandomRva,sizeof(RandomBytes))||memcmp((void*)(base+RandomRva),RandomBytes,sizeof(RandomBytes))){ctx->LogError("Rare Affixes: unsupported native game build.");return;}
  if(!ctx->InstallInlineHook(RandomRva,RandomBytes,sizeof(RandomBytes),Random,&originalRandom)||!ctx->InstallInlineHook(RareRva,RareBytes,sizeof(RareBytes),Generate,&originalRare)){ctx->LogError("Rare Affixes: native hook installation failed.");return;}
- if(!RollRanges::start(core))ctx->LogWarn("Rare Affixes: extra roll preview unavailable for this core.");
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.7","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.8","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{

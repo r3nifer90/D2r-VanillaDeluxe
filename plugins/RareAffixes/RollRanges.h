@@ -14,6 +14,10 @@ WriteMark writeMark{};
 StatRow statRow{};
 using BankTables = const unsigned char* (*)(unsigned);
 BankTables bankTables{};
+using UnitBank = unsigned char (*)(void*);
+UnitBank unitBank{};
+using PreviewApply = void (*)(int,void*,void*,const void*,int,int);
+PreviewApply previewApply{};
 Preview nativePreview{};
 unsigned char* module{};
 bool hooked{};
@@ -127,8 +131,8 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
     unsigned quality = 0;
     memcpy(&quality, context + 0x2f8, sizeof quality);
     if (quality != 4) return temp; // D2RCore's native rare preview category
-    unsigned bank = static_cast<unsigned char*>(source)[0x1bd];
-    if (bank < 2 || bank > 3) return temp;
+    unsigned bank = unitBank(source);
+    if (bank > 3) return temp;
     void* list = getList(source, 0x40);
     if (!list) return temp;
     if (!validSchema(bank) || !readMark(bank, list, Marker, 1)) {
@@ -139,11 +143,13 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
     if (!tables) return temp;
     size_t affixCount;
     memcpy(&affixCount, tables + 0x15f0, sizeof affixCount);
+    const unsigned char* affixRows;
+    memcpy(&affixRows, tables + 0x15e8, sizeof affixRows);
+    if (!affixRows) return temp;
     for (unsigned slot = 1; slot <= SlotCount; ++slot) {
         unsigned id = readMark(bank, list, Marker, slot);
         if (!id || id > MaxAffixId || id > affixCount) break;
-        const unsigned char* affix = row(bank, id);
-        if (!affix) break;
+        const unsigned char* affix = affixRows + (id - 1) * 0x8c;
         alignas(16) unsigned char copy[0x8c];
         memcpy(copy, affix, sizeof copy);
         // Same three property records and fixed endpoints as D2RCore's
@@ -154,7 +160,7 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
             memcpy(copy + pos, &value, 4);
             memcpy(copy + pos + 4, &value, 4);
         }
-        apply(0, nullptr, temp, copy, 0, 0);
+        previewApply(0, nullptr, temp, copy, 0, 0);
         if (!maximum) {
             size_t count;
             memcpy(&count, context + 0x2f0, sizeof count);
@@ -217,7 +223,9 @@ bool start(HMODULE core) {
     getList = *reinterpret_cast<GetList*>(module + 0x6fed10);
     statRow = *reinterpret_cast<StatRow*>(module + 0x6ff1f0);
     bankTables = *reinterpret_cast<BankTables*>(module + 0x701e70);
-    if (!getList || !statRow || !bankTables) return false;
+    unitBank = *reinterpret_cast<UnitBank*>(module + 0x700700);
+    previewApply = *reinterpret_cast<PreviewApply*>(module + 0x6ff7c0);
+    if (!getList || !statRow || !bankTables || !unitBank || !previewApply) return false;
     hooked = change(true);
     return hooked;
 }

@@ -21,7 +21,13 @@ static const TestContext* context=nullptr;
 extern "C" int VirtualProtect(void*,size_t,DWORD,DWORD*o){*o=32;return 1;}
 extern "C" int FlushInstructionCache(void*,void*,size_t){return 1;}
 extern "C" void* GetCurrentProcess(){return nullptr;}
-extern "C" void* GetProcAddress(HMODULE,const char*){return nullptr;}
+extern "C" void* GetProcAddress(HMODULE module,const char* name){
+ auto* base=static_cast<B*>(module);
+ if(!strcmp(name,"BuildItemTooltipWithStatRanges"))return base+0x819530;
+ if(!strcmp(name,"ReadWideListStat"))return base+0x831dc0;
+ if(!strcmp(name,"SetWideListStat"))return base+0x831ed0;
+ return nullptr;
+}
 static B* image;
 struct Entry {uint64_t key;int32_t value;int32_t unused;};
 static Entry entries[11];static std::vector<unsigned> stream;
@@ -52,7 +58,18 @@ int main(int argc,char**argv){
  *(void**)(image+0x701e70)=(void*)bank;*(void**)(image+0x6fe610)=(void*)bits;
  using namespace RollRanges;
  module=image;assert(change(true));assert(!change(true));assert(change(false));assert(!change(false));
- hooked=true;
+ // Start via the same core slots as the production tooltip. No rare
+ // generation hook or server-side affix accessor has been installed.
+ *(void**)(image+0x6fed10)=(void*)+[](void*,unsigned)->void*{return list;};
+ *(void**)(image+0x700700)=(void*)+[](void*)->unsigned char{return 3;};
+ *(void**)(image+0x6ff7c0)=(void*)apply;
+ assert(start(image)&&start(image)&&hooked);
+ assert(previewApply==apply && unitBank(source)==3);
+ stop();assert(!hooked);assert(start(image));
+ unitBank=[](void*)->unsigned char{return 3;};
+ previewApply=apply;
+ const B* affixRows=affixes[1];
+ memcpy(tables+0x15e8,&affixRows,sizeof affixRows);
  getList=[](void*item,unsigned mask)->void*{assert(item==source&&mask==64);return list;};
  writeMark=[](unsigned bank,void* l,unsigned stat,unsigned id,unsigned slot){assert(bank==3&&stat==255&&l==list);ids[slot]=id;++writes;return 1;};
  readMark=[](unsigned bank,void* l,unsigned stat,unsigned slot){assert(bank==3&&l==list&&stat==255);return ids[slot];};
@@ -95,6 +112,10 @@ int main(int argc,char**argv){
  assert(W(ctx+8)==74&&W(ctx+12)==74&&W(ctx+16)==88&&W(ctx+32)==128&&W(ctx+36)==48&&W(ctx+40)==5&&W(ctx+44)==49);
  saved[0].value=37;fire=31;memcpy(ctx,&ruby,16);
  preview(source,ctx,nullptr,false);assert(fire==31&&W(ctx+12)==40&&W(ctx+0x2f0)==3);
+ // The tooltip may run before generation services are initialized and must
+ // respect the bank selected by the native tooltip service.
+ source[0x1bd]=0xff;fire=31;saved[0].value=74;memcpy(ctx,&ruby,16);
+ preview(source,ctx,nullptr,false);assert(fire==74);
  schema[0x15]=0;remember(source,3,6,2);assert(writes==6);
  puts("PASS native core 95032 call/restore, native compact/wide serialization with duplicate affixes, independent endpoint reconstruction, legacy fallback and uncompiled tables");
 }
