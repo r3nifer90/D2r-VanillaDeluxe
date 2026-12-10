@@ -7,7 +7,7 @@ if sys.argv[1]=='plugin.s':
  src=re.sub(r'^\s*\.section\s+\.data.rel.ro.local.*$', '.section .rdata,"dr"',src,flags=re.M)
  src=re.sub(r'^\s*\.section\s+\.text\..*$', '.text',src,flags=re.M)
  src=re.sub(r'^\s*\.section\s+\.note\.GNU-stack.*$', '',src,flags=re.M)
- src=re.sub(r'\.comm\s+([^,]+),(\d+),(\d+)',r'.bss\n.balign \3\n\1:\n.space \2',src)
+ src=re.sub(r'\.comm\s+([^,]+),(\d+),(\d+)',r'.pushsection .bss,"bw"\n.balign \3\n\1:\n.space \2\n.popsection',src)
  src=src.replace('@PLT','').replace('snprintf','_snprintf')
 lib=C.CDLL('libLLVM.so.19.1'); P=C.c_void_p; S=C.c_char_p; I=C.c_int; Q=C.POINTER(P); R=C.POINTER(S)
 def fn(name,ret,*args):

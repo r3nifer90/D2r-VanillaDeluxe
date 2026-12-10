@@ -6,3 +6,4 @@ python assemble.py metadata.s abi.obj
 . ./imports.sh
 make_imports KERNEL32 GetLastError SetLastError TlsAlloc TlsFree TlsSetValue TlsGetValue GetModuleHandleW GetProcAddress VirtualQuery VirtualProtect FlushInstructionCache GetCurrentProcess
 ld -mi386pep --dll --entry DllMain --dynamicbase --nxcompat --image-base 0x180000000 --no-insert-timestamp -s plugin.obj abi.obj plugin.def KERNEL32.a -o R3niRareAffixes.dll
+python check_preview_table.py R3niRareAffixes.dll
