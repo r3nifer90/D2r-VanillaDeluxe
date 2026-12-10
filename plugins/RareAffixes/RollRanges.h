@@ -41,7 +41,45 @@ void remember(void* item, unsigned bank, unsigned slot, unsigned id) {
 // Older rares can have permanent stats without a saved extra affix ID.
 struct SavedStat { uint64_t key; int value; int reserved; };
 struct Property { int code, param, low, high; };
-void restoreLegacy(unsigned bank, void* list, void* temp, unsigned char* context) {
+// Proc Level Rolls may give the native preview copy a different skill level.
+void restoreProcGroup(unsigned bank, void* target, const SavedStat* entries, size_t length,
+                      unsigned char* context, size_t& count, bool maximum) {
+    unsigned stat = unsigned(entries[0].key >> 32);
+    unsigned skill = unsigned(entries[0].key) >> 6;
+    int code = stat == 195 ? 126 : stat == 198 ? 127 : 128;
+    uint64_t levels = 0;
+    for (size_t i = 0; i < length; ++i) {
+        if (entries[i].value) levels |= uint64_t(1) << (entries[i].key & 63);
+    }
+    for (unsigned level = 0; level < 64; ++level) {
+        unsigned layer = (skill << 6) | level;
+        if (!(levels & (uint64_t(1) << level)) && readMark(bank, target, stat, layer))
+            writeMark(bank, target, stat, 0, layer);
+    }
+    if (!maximum) {
+        size_t kept = 0;
+        for (size_t j = 0; j < count; ++j) {
+            Property prop;
+            memcpy(&prop, context + 16*j, sizeof prop);
+            if (prop.code == code && prop.param == int(skill)) continue;
+            memcpy(context + 16*kept++, &prop, sizeof prop);
+        }
+        count = kept;
+    }
+    for (size_t i = 0; i < length; ++i) {
+        const auto& entry = entries[i];
+        unsigned layer = unsigned(entry.key);
+        if (!entry.value) continue;
+        if (readMark(bank, target, stat, layer) != unsigned(entry.value))
+            writeMark(bank, target, stat, unsigned(entry.value), layer);
+        if (!maximum && count < 47) {
+            Property prop{code, int(skill), entry.value, int(layer & 63)};
+            memcpy(context + 16*count++, &prop, sizeof prop);
+        }
+    }
+    if (!maximum) memcpy(context + 0x2f0, &count, sizeof count);
+}
+void restoreSaved(unsigned bank, void* list, void* temp, unsigned char* context, bool maximum, bool marked) {
     const SavedStat* entries;
     size_t length, count;
     memcpy(&entries, static_cast<unsigned char*>(list) + 0x30, sizeof entries);
@@ -54,21 +92,32 @@ void restoreLegacy(unsigned bank, void* list, void* temp, unsigned char* context
         const auto entry = entries[i];
         unsigned stat = unsigned(entry.key >> 32), layer = unsigned(entry.key);
         if (stat == Marker || !entry.value) continue;
+        if (stat == 195 || stat == 198 || stat == 201) {
+            size_t end = i + 1;
+            while (end < length && (entries[end].key >> 6) == (entry.key >> 6)) ++end;
+            restoreProcGroup(bank, target, entries + i, end - i, context, count, maximum);
+            i = end - 1;
+            continue;
+        }
+        if (marked && stat != 79 && stat != 214) continue;
         unsigned current = readMark(bank, target, stat, layer);
         // Keep the native range for each known affix. For orphaned stats
         // the saved value is the only generally reproducible endpoint.
         if (!current) writeMark(bank, target, stat, unsigned(entry.value), layer);
-        if (!current && (stat == 195 || stat == 198 || stat == 201)) {
-            int code = stat == 195 ? 126 : stat == 198 ? 127 : 128;
-            int skill = int(layer >> 6), level = int(layer & 63);
+        if (maximum) continue;
+        if (stat == 79 || stat == 214) {
+            // gold% takes a scalar roll. ac/lvl takes the per-level coefficient
+            // in the parameter column, in eighths of a defense point.
+            int code = stat == 79 ? 58 : 141;
             bool described = false;
             for (size_t j = 0; j < count; ++j) {
                 Property prop;
                 memcpy(&prop, context + 16*j, sizeof prop);
-                if (prop.code == code && prop.param == skill) described = true;
+                if (prop.code == code) described = true;
             }
             if (!described && count < 47) {
-                Property prop{code, skill, entry.value, level};
+                Property prop = stat == 79 ? Property{code, 0, entry.value, entry.value}
+                                           : Property{code, entry.value, 0, 0};
                 memcpy(context + 16*count++, &prop, sizeof prop);
                 memcpy(context + 0x2f0, &count, sizeof count);
             }
@@ -136,7 +185,7 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
     void* list = getList(source, 0x40);
     if (!list) return temp;
     if (!validSchema(bank) || !readMark(bank, list, Marker, 1)) {
-        if (!maximum) restoreLegacy(bank, list, temp, context);
+        restoreSaved(bank, list, temp, context, maximum, false);
         return temp;
     }
     const auto* tables = bankTables(bank);
@@ -171,6 +220,7 @@ void* preview(void* source, unsigned char* context, void* owner, bool maximum) {
             }
         }
     }
+    restoreSaved(bank, list, temp, context, maximum, true);
     return temp;
 }
 // Redirect only the two calls which build the lower and upper tooltip bounds.

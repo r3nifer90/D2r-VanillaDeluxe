@@ -191,7 +191,7 @@ void __cdecl Tables(const PluginContext* ctx,const Lifecycle::DataTablesLoadedEv
  if(!ctx->InstallInlineHook(RandomRva,RandomBytes,sizeof(RandomBytes),Random,&originalRandom)||!ctx->InstallInlineHook(RareRva,RareBytes,sizeof(RareBytes),Generate,&originalRare)){ctx->LogError("Rare Affixes: native hook installation failed.");return;}
  installed=true;InterlockedExchange(&active,1);
 }
-const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.9","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
+const PluginInfo info={sizeof(PluginInfo),4,"r3ni-rare-affixes","Rare Affixes","0.1.10","r3ni","Nightmare: 4-8 affixes, 10% duplicate attempt; Hell: 5-10, 25%; at most one pair; jewels unchanged. Ethereal set tooltip.",PluginFlags::ModScopedOnly|PluginFlags::NativeHooks|PluginFlags::Shared,{}};
 }
 extern "C" __declspec(dllexport) const D2RL::PluginInfo* D2RLoaderGetPluginInfo() noexcept{return &Rare::info;}
 extern "C" __declspec(dllexport) bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept{

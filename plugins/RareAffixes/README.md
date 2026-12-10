@@ -77,3 +77,11 @@ The build-95032 fixture initializes and removes the preview through the core ser
 The COFF conversion of GCC common declarations now restores the preceding section. Since the shield handlers were added, their common variables appeared between the shield signature and the rare preview call-site table. Earlier conversions left that table in zero-initialized storage. This caused the existing build check to reject both native preview calls, even with the correct D2RCore. The release build now checks the linked read-only section for the address pair.
 
 An offline replay ran the actual 0.1.5 and 0.1.9 DLL initializer code against the supplied 95032 core image with captured service pointers and substituted Windows memory-protection calls. The old DLL rejected initialization. The new one installed the preview. The marker, Plague Crest fallback, shield pointmod and editor fixtures passed. In-game rendering and LAN were not exercised. Install only the replacement DLL on each peer and restart. DLL SHA-256: 3e31285e3fd00fe31c11520ac57f2cac49a10ae3463f2863cc429fc20377ddf8.
+
+## 0.1.10 — Fiend Tread Ctrl preview
+
+The rare preview now uses the item's saved trigger chance and skill level on both preview copies. This removes extra levels introduced when a trigger property is rolled again during preview construction. Multiple levels actually present on the item are retained. The lower-bound formatter also receives missing gold-find and defense-per-character-level properties. For an older rare with no record of the gold affix, the tooltip uses its saved amount. Defense uses the item's saved coefficient so the game can scale it with character level.
+
+Build and install as for 0.1.9. Overwrite R3niRareAffixes.dll on each peer and restart. This update changes only the DLL. The serializer, Plague Crest, shield and editor fixtures passed. A separate offline replay initialized the linked release on the supplied 95032 core and exercised both installed preview paths with substituted item services, a level 37 Nova, a simulated level 49 Nova on the preview copy, 31% gold and scaling defense. It verified the temporary stats and formatter inputs. In-game rendering and LAN were not exercised.
+
+DLL SHA-256: 0c157cacb7db9fa0a502c25a100fd5ee231927f70dc3c4ac51feeac9849d60b2.

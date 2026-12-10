@@ -70,7 +70,7 @@ int main(int argc,char**argv){
  previewApply=apply;
  const B* affixRows=affixes[1];
  memcpy(tables+0x15e8,&affixRows,sizeof affixRows);
- getList=[](void*item,unsigned mask)->void*{assert(item==source&&mask==64);return list;};
+ getList=[](void*item,unsigned mask)->void*{assert(mask==64);return item==source?list:target;};
  writeMark=[](unsigned bank,void* l,unsigned stat,unsigned id,unsigned slot){assert(bank==3&&stat==255&&l==list);ids[slot]=id;++writes;return 1;};
  readMark=[](unsigned bank,void* l,unsigned stat,unsigned slot){assert(bank==3&&l==list&&stat==255);return ids[slot];};
  statRow=[](unsigned,unsigned)->const B*{return schema;};
@@ -116,6 +116,38 @@ int main(int argc,char**argv){
  // respect the bank selected by the native tooltip service.
  source[0x1bd]=0xff;fire=31;saved[0].value=74;memcpy(ctx,&ruby,16);
  preview(source,ctx,nullptr,false);assert(fire==74);
+ // Fiend Tread: the temporary proc rolled level 49 while the saved Nova
+ // is level 37. Exercise both bounds and keep independent saved proc levels.
+ static unsigned procLevels[64], gold, armor;
+ Entry boots[]={{uint64_t(79)<<32,31,0},{uint64_t(201)<<32|(48*64+37),5,0},
+                {uint64_t(214)<<32,4,0}};
+ sp=boots;memcpy(list+0x30,&sp,8);set(list+0x38,3);
+ readMark=[](unsigned,void* l,unsigned stat,unsigned layer)->unsigned{
+    if(l==list){assert(stat==255);return 0;}
+    return stat==201?procLevels[layer&63]:stat==79?gold:armor;
+ };
+ writeMark=[](unsigned,void* l,unsigned stat,unsigned value,unsigned layer){
+    assert(l==previewList);
+    if(stat==201){assert(layer/64==48);procLevels[layer&63]=value;}
+    else if(stat==79)gold=value;else{assert(stat==214);armor=value;}
+    return 1;
+ };
+ memset(ctx,0,sizeof ctx);set(ctx+0x2f8,4);
+ Property generated{128,48,5,49};memcpy(ctx,&generated,16);set(ctx+0x2f0,1);
+ for(bool maximum:{false,true}){
+    procLevels[49]=5;procLevels[37]=gold=armor=0;
+    preview(source,ctx,nullptr,maximum);
+    assert(procLevels[49]==0&&procLevels[37]==5&&gold==31&&armor==4);
+    assert(W(ctx+0x2f0)==3);
+    Property props[3];memcpy(props,ctx,sizeof props);
+    assert(props[0].code==58&&props[0].low==31&&props[0].high==31);
+    assert(props[1].code==128&&props[1].param==48&&props[1].low==5&&props[1].high==37);
+    assert(props[2].code==141&&props[2].param==4);
+ }
+ SavedStat twoProcs[]={{uint64_t(201)<<32|(48*64+20),3,0},{uint64_t(201)<<32|(48*64+37),5,0}};
+ size_t count=0;procLevels[49]=5;
+ restoreProcGroup(3,previewList,twoProcs,2,ctx,count,false);
+ assert(count==2&&procLevels[20]==3&&procLevels[37]==5&&!procLevels[49]);
  schema[0x15]=0;remember(source,3,6,2);assert(writes==6);
  puts("PASS native core 95032 call/restore, native compact/wide serialization with duplicate affixes, independent endpoint reconstruction, legacy fallback and uncompiled tables");
 }
