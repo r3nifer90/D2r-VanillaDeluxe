@@ -18,6 +18,8 @@ static void apply(int,void*,void* item,const void* ptr,int,int){
 struct TestContext { void LogWarn(const char*) const {} };
 static const TestContext* context=nullptr;
 #include "RollRanges.h"
+#include "preview_cases.h"
+#include <map>
 extern "C" int VirtualProtect(void*,size_t,DWORD,DWORD*o){*o=32;return 1;}
 extern "C" int FlushInstructionCache(void*,void*,size_t){return 1;}
 extern "C" void* GetCurrentProcess(){return nullptr;}
@@ -145,9 +147,82 @@ int main(int argc,char**argv){
     assert(props[2].code==141&&props[2].param==4);
  }
  SavedStat twoProcs[]={{uint64_t(201)<<32|(48*64+20),3,0},{uint64_t(201)<<32|(48*64+37),5,0}};
- size_t count=0;procLevels[49]=5;
- restoreProcGroup(3,previewList,twoProcs,2,ctx,count,false);
- assert(count==2&&procLevels[20]==3&&procLevels[37]==5&&!procLevels[49]);
+ Descriptors merged;procLevels[49]=5;
+ restoreProcGroup(3,previewList,twoProcs,2,merged,*ruleFor(128),false);
+ assert(merged.size==2&&procLevels[20]==3&&procLevels[37]==5&&!procLevels[49]);
+ // The same cases exercise both the legacy path and the marker-aware path.
+ static std::map<uint64_t, unsigned> amounts;
+ static bool marked;
+ readMark=[](unsigned,void* l,unsigned stat,unsigned layer)->unsigned{
+    if(l==list) return stat==255 && layer==1 && marked ? 1 : 0;
+    return amounts[uint64_t(stat)<<32|layer];
+ };
+ writeMark=[](unsigned,void* l,unsigned stat,unsigned value,unsigned layer){
+    assert(l==previewList);amounts[uint64_t(stat)<<32|layer]=value;return 1;
+ };
+ previewApply=[](int,void*,void*,const void*,int,int){};
+ memset(affixes[1]+0x24,0xff,48);
+ for(auto& sample:previewCases()) for(bool withMarker:{false,true}){
+    marked=withMarker;
+    std::vector<SavedStat> input;
+    for(auto e:sample.saved)input.push_back({uint64_t(e.stat)<<32|e.layer,e.value,0});
+    auto* data=input.data();memcpy(list+0x30,&data,8);set(list+0x38,input.size());
+    memset(ctx,0,sizeof ctx);set(ctx+0x2f8,4);
+    memcpy(ctx,sample.initial.data(),16*sample.initial.size());set(ctx+0x2f0,sample.initial.size());
+    for(bool high:{false,true}){
+        amounts.clear();amounts[uint64_t(326)<<32]=2;
+        preview(source,ctx,nullptr,high);
+        size_t n=W(ctx+0x2f0);assert(n==sample.expected.size());
+        for(Property expected:sample.expected){
+            unsigned found=0;
+            for(size_t j=0;j<n;++j)if(!memcmp(ctx+j*16,&expected,16))++found;
+            assert(found==1);
+        }
+        for(const auto& e:input) {
+            Interval span;bool described=false;
+            for(auto prop:sample.expected)if(auto*r=ruleFor(prop.code))described |= contribution(*r,prop,e,span);
+            int want=described?int(high?span.hi:span.lo):e.value;
+            assert(int(amounts[e.key])==want);
+        }
+        if(!strcmp(sample.name,"Plague Razor"))assert(!amounts[uint64_t(326)<<32]);
+    }
+ }
+ // Exercise an orphaned contribution for every catalog entry. Use intrinsic
+ // units for both shifted stats and per-level coefficients. Check that the
+ // recovered descriptors cover all saved stat/layer pairs on both passes.
+ marked=false;
+ for(const auto& rule:Rules) {
+    std::vector<SavedStat> input;
+    bool packed = rule.kind==Kind::Trigger || rule.kind==Kind::Charges;
+    unsigned layer=0;
+    if(rule.kind==Kind::Class)layer=rule.classId;
+    if(rule.kind==Kind::Tab)layer=17;
+    if(rule.kind==Kind::Skill)layer=277;
+    if(packed)layer=48*64+37;
+    for(unsigned j=0;j<rule.size;++j){
+        int value=rule.kind==Kind::Element?int(24+12*j):8;
+        if(rule.kind==Kind::Charges)value=(40<<8)|11;
+        input.push_back({uint64_t(rule.stats[j])<<32|layer,value*(1<<rule.shift),0});
+    }
+    auto* data=input.data();memcpy(list+0x30,&data,8);set(list+0x38,input.size());
+    memset(ctx,0,sizeof ctx);set(ctx+0x2f8,4);
+    for(bool high:{false,true}){
+        amounts.clear();preview(source,ctx,nullptr,high);
+        for(auto e:input) {
+            assert(amounts[e.key]==unsigned(e.value));
+            Interval span;bool covered=false;
+            for(size_t j=0;j<W(ctx+0x2f0);++j){
+                Property prop;memcpy(&prop,ctx+j*16,16);
+                if(packed){
+                    covered |= prop.code==rule.code && prop.param==48 && prop.high==37 &&
+                               prop.low==(rule.kind==Kind::Charges?40:e.value);
+                }else covered |= contribution(*ruleFor(prop.code),prop,e,span);
+            }
+            assert(covered);
+            if(!packed)assert(span.lo==e.value && span.hi==e.value);
+        }
+    }
+ }
  schema[0x15]=0;remember(source,3,6,2);assert(writes==6);
  puts("PASS native core 95032 call/restore, native compact/wide serialization with duplicate affixes, independent endpoint reconstruction, legacy fallback and uncompiled tables");
 }
