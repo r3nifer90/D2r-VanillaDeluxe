@@ -8,11 +8,11 @@ import struct
 import sys
 
 dll = Path(sys.argv[1]).read_bytes()
-assert hashlib.sha256(dll).hexdigest() == '0ffdca46ceab4d07a26f0c5d6adff20c4b5bbca17027757f7d242a9d57558f4f'
+assert hashlib.sha256(dll).hexdigest() == '06b4a7f6881eeb5835a0598d519f04c0f6fc42d02669f10ffe644a8333a8895e'
 # Only the rule lookup, timer lookup and return branches are needed.
 segments = {
     0x5c4d:0x5c52, 0x73d0:0x7428, 0x7a7e:0x7a83, 0x9143:0x9148,
-    0x9e60:0x9ea1, 0x24b000:0x24b09e, 0x24b140:0x24b1b2, 0x24b200:0x24b320
+    0x9e60:0x9ea1, 0x24b000:0x24b09e, 0x24b140:0x24b200, 0x24b200:0x24b320
 }
 asm = ['.intel_syntax noprefix', '.text', '''
 .global allowed, encode, visual, event
@@ -57,13 +57,18 @@ with tempfile.TemporaryDirectory() as d:
     for sid, mid, only in pairs:
         if not only:
             multi.add((sid,mid))
-        if sid != 49:
+        if sid not in (47,49,55):
             burst.add((sid,mid))
     ids = {x for x,y in multi|burst}|{0,12,27,31}
     for sid in ids:
         for mid in range(859):
             for stat, expected in [(459,multi),(467,burst)]:
                 assert test.allowed(sid,mid,stat)==int((sid,mid) in expected),(sid,mid,stat)
+    for skill, missile in [(47,62),(55,96)]:
+        for has_multi, has_burst in [(False,False),(False,True),(True,False),(True,True)]:
+            sides = has_multi and test.allowed(skill,missile,459)
+            repeats = has_burst and test.allowed(skill,missile,467)
+            assert bool(sides) == has_multi and not repeats
     timers = dict(enumerate(range(822,842)))
     timers.update({20:854,22:858})
     for slot, missile in timers.items():

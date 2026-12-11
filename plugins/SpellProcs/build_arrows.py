@@ -55,7 +55,7 @@ def build(source):
         offset = site-0xc00
         clear = b'\x48\xc7\x05' + struct.pack('<iI', 0x217190-site-11, 0)
         image[offset:offset+19] = clear.ljust(19,b'\x90')
-    return image.replace(b'0.3.13-spell',b'0.3.14-spell')
+    return image.replace(b'0.3.13-spell',b'0.3.15-spell')
 
 if __name__ == '__main__':
     output = build(Path(sys.argv[1]).read_bytes())

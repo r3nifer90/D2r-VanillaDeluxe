@@ -3,6 +3,20 @@
 # Entry registers: eax skill, ecx missile. Other skills use the 0.3.13 path.
 .global arrows, encode_timer, decode_visual, decode_event
 arrows:
+    # Gate both spells before the shared burst table. Keep the existing
+    # table slots so every network missile keeps its original index.
+    cmp eax, 47
+    jne glacial_spike
+    cmp ecx, 62
+    je multishot
+    jmp old_rules
+glacial_spike:
+    cmp eax, 55
+    jne exploding_arrow
+    cmp ecx, 96
+    je multishot
+    jmp old_rules
+exploding_arrow:
     cmp eax, 16
     jne ice
     cmp ecx, 41
